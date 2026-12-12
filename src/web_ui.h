@@ -115,7 +115,7 @@ nav button.sel{color:var(--acc)}
       <button class="danger" onclick="twice(this,()=>post('/api/racers?clear=1'))">Vymazat výsledky</button></div></div>
   <div class="card"><h3>Závodníci</h3>
     <div class="tip">Jezdí se postupně jedním autem. Před jízdou vyber na záložce Závod, kdo jede. Po dojetí tlačítko „Další“ předá auto dalšímu.</div>
-    <form class="frm" onsubmit="return addRacer(this)"><input name="n" placeholder="Jméno závodníka" maxlength="24" required autocomplete="off">
+    <form class="frm" onsubmit="event.preventDefault();addRacer(this)"><input name="n" placeholder="Jméno závodníka" maxlength="24" required autocomplete="off">
       <button class="primary">Přidat</button></form>
     <div class="rlist" id="rlist"></div></div>
 </div></section>
@@ -138,13 +138,13 @@ nav button.sel{color:var(--acc)}
   <div class="card"><h3>Stav</h3><div id="netst">…</div></div>
   <div class="card"><h3>Domácí Wi-Fi</h3>
     <div class="tip">Jen 2,4 GHz. Po uložení se kamera restartuje a připojí. Když se nepřipojí, naskočí zase Wi-Fi <b>RaceTrap</b>. Jde to i z Home Assistantu přes „Improv via BLE“.</div>
-    <form class="frm" onsubmit="return sendForm(this,'/api/wifi','Ukládám, kamera se restartuje…',$('wmsg'))">
+    <form class="frm" onsubmit="event.preventDefault();sendForm(this,'/api/wifi','Ukládám, kamera se restartuje…',$('wmsg'))">
       <input name="ssid" placeholder="Název sítě (SSID)" required autocomplete="off">
       <input name="pass" type="password" placeholder="Heslo">
       <button class="primary">Uložit a připojit</button><div class="msg" id="wmsg"></div></form></div>
   <div class="card"><h3>Home Assistant (MQTT)</h3>
     <div class="tip">Broker = IP Home Assistantu s doplňkem Mosquitto. Entity se v HA objeví samy.</div>
-    <form class="frm" onsubmit="return sendForm(this,'/api/mqtt','Uloženo, připojuji…',$('mmsg'))">
+    <form class="frm" onsubmit="event.preventDefault();sendForm(this,'/api/mqtt','Uloženo, připojuji…',$('mmsg'))">
       <input name="host" id="mhost" placeholder="Broker, např. 192.168.1.10">
       <input name="port" id="mport" type="number" placeholder="Port (1883)">
       <input name="user" id="muser" placeholder="Uživatel" autocomplete="off">
@@ -152,7 +152,7 @@ nav button.sel{color:var(--acc)}
       <button class="primary">Uložit</button><div class="msg" id="mmsg"></div></form></div>
   <div class="card"><h3>Aktualizace firmwaru</h3>
     <div class="tip">Soubor <code>firmware.bin</code> z <code>.pio/build/esp32s3cam/</code>. Trvá asi půl minuty, pak se kamera restartuje.</div>
-    <form class="frm" onsubmit="return upload(this)"><input type="file" name="fw" accept=".bin" required>
+    <form class="frm" onsubmit="event.preventDefault();upload(this)"><input type="file" name="fw" accept=".bin" required>
       <button class="primary">Nahrát</button><div class="msg" id="fwmsg"></div></form></div>
 </div></section>
 
