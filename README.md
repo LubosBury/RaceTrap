@@ -38,6 +38,11 @@ Pro setiny sekundy je lepší levná IR závora na GPIO (možné rozšíření).
 ## Plán
 
 - [x] Scaffold (PlatformIO, Arduino, esp32-camera)
-- [ ] Detekce čáry + časomíra + web UI
+- [x] Detekce čáry + časomíra + web UI
 - [ ] MQTT + Home Assistant auto-discovery
 - [ ] (volitelně) IR závora pro vyšší přesnost
+
+## Vývoj
+
+- Logika detekce a časomíry je v `lib/racetrap/` (čisté C++, bez Arduina) a testuje se na PC: `./test/host/run.sh`.
+- CI (GitHub Actions) spouští testy a build firmwaru na každý PR.
