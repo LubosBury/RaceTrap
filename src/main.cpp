@@ -22,6 +22,7 @@ static Preferences prefs;
 static LineDetector detector;
 static LapTimer timer;
 static SemaphoreHandle_t lock;
+static TaskHandle_t detectHandle = nullptr;
 
 static uint8_t preview[FW * FH];  // last frame copy for /snapshot.jpg
 static float fps = 0;
@@ -305,6 +306,12 @@ RaceSnapshot getRaceSnapshot() {
   return r;
 }
 
+void stopCamera() {
+  if (detectHandle) vTaskSuspend(detectHandle);
+  delay(100);  // let an in-flight frame finish
+  esp_camera_deinit();
+}
+
 void resetRace() {
   xSemaphoreTake(lock, portMAX_DELAY);
   const bool stored = timer.targetLaps == 0 && recordRunLocked();  // unlimited mode: reset ends the run
@@ -340,7 +347,7 @@ void setup() {
   server.begin();
 
   // Detection on core 1 next to loop(); Wi-Fi stack lives on core 0.
-  xTaskCreatePinnedToCore(detectTask, "detect", 8192, nullptr, 2, nullptr, 1);
+  xTaskCreatePinnedToCore(detectTask, "detect", 8192, nullptr, 2, &detectHandle, 1);
 }
 
 void loop() {

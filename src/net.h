@@ -15,6 +15,7 @@ struct RaceSnapshot {
 };
 RaceSnapshot getRaceSnapshot();
 void resetRace();
+void stopCamera();  // before a software restart
 
 void netBegin(WebServer& server);  // call after camera init, before server.begin()
 void netLoop();                    // call from loop()

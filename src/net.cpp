@@ -18,6 +18,15 @@
 #endif
 
 namespace {
+// Stop the camera (DMA, XCLK) before a software reset; an S3 sometimes hangs on
+// reboot after OTA when the camera is still streaming.
+void safeRestart() {
+  stopCamera();
+  WiFi.disconnect(false);
+  delay(200);
+  ESP.restart();
+}
+
 const char* AP_SSID = "RaceTrap";
 const char* AP_PASS = "racetrap123";
 const char* HOST = "racetrap";
@@ -192,7 +201,7 @@ void handleWifi() {
   saveWifi(s, web->arg("pass"));
   web->send(200, "text/plain", "ok, restarting");
   delay(500);
-  ESP.restart();
+  safeRestart();
 }
 
 void handleMqtt() {
@@ -213,7 +222,7 @@ void handleUpdateDone() {
   const bool ok = !Update.hasError();
   web->send(ok ? 200 : 500, "text/plain", ok ? "OK, restartuju…" : Update.errorString());
   delay(500);
-  if (ok) ESP.restart();
+  if (ok) safeRestart();
 }
 
 void handleUpload() {
@@ -280,7 +289,7 @@ void netLoop() {
     improvFinish(ok, ok ? "http://" + WiFi.localIP().toString() + "/" : "");
     if (ok) {
       delay(1000);  // let the BLE notification go out
-      ESP.restart();  // clean start in STA mode (AP + BLE off)
+      safeRestart();  // clean start in STA mode (AP + BLE off)
     }
   }
 
