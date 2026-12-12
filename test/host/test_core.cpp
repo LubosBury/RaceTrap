@@ -45,6 +45,41 @@ int main() {
   { LineDetector d; uint32_t t = 0; int n = 0;
     for (int b = 100; b < 160; b++) { memset(img, b, W * H); n += d.process(img, W, H, t); t += 33; }
     assert(n == 0); }
+  // --- filters: car = small & fast near the floor, person = tall & slow ---
+  auto blob = [&](uint8_t* im, int x, int y0, int y1, int bw) {
+    memset(im, 100, W * H);
+    if (x < 0) return;
+    for (int y = y0; y < y1; y++) for (int xx = x; xx < x + bw && xx < W; xx++) im[y * W + xx] = 20;
+  };
+  auto pass = [&](LineDetector& d, uint32_t& t, int y0, int y1, int bw, int step) {
+    int n = 0;
+    for (int x = -bw; x < W; x += step) { blob(img, x, y0, y1, bw); n += d.process(img, W, H, t); t += 33; }
+    blob(img, -1, 0, 0, 0);
+    for (int i = 0; i < 5; i++) { n += d.process(img, W, H, t); t += 33; }
+    return n;
+  };
+  // ROI cropped to the floor: a person passing only above it is ignored
+  { LineDetector d; d.cfg.yMinPct = 60; uint32_t t = 0; blob(img, -1, 0, 0, 0); d.process(img, W, H, t);
+    assert(pass(d, t, 0, 60, 30, 2) == 0);
+    t += 1000; assert(pass(d, t, 80, 110, 20, 6) == 1); }
+  // size filter: tall person rejected, small car accepted
+  { LineDetector d; d.cfg.maxPct = 60; uint32_t t = 0; blob(img, -1, 0, 0, 0); d.process(img, W, H, t);
+    assert(pass(d, t, 0, 120, 30, 2) == 0 && d.rejected == 1);
+    t += 1000; assert(pass(d, t, 80, 110, 20, 6) == 1); }
+  // duration filter: slow person rejected, fast car accepted, time = entry time
+  { LineDetector d; d.cfg.maxMs = 400; uint32_t t = 0; blob(img, -1, 0, 0, 0); d.process(img, W, H, t);
+    assert(pass(d, t, 80, 110, 20, 1) == 0 && d.rejected == 1);  // ~1 s on the line
+    t += 1000; uint32_t start = t;
+    int n = pass(d, t, 80, 110, 20, 6);
+    assert(n == 1);
+    // car (20px, step 6) reaches the line (x~78) after ~(78+20)/6 frames
+    assert(d.triggerMs > start && d.triggerMs < start + 20 * 33); }
+  // object left on the line is relearned as background after kRelearnMs
+  { LineDetector d; uint32_t t = 0; blob(img, -1, 0, 0, 0); d.process(img, W, H, t);
+    blob(img, 70, 0, 120, 30); int n = 0;
+    for (int i = 0; i < 200; i++) { n += d.process(img, W, H, t); t += 33; }
+    assert(n == 1 && !d.occupied()); }
+
   // lap timer: start/stop with 1 lap
   { LapTimer lt; lt.onCross(1000000); assert(lt.state() == LapTimer::RUNNING);
     assert(lt.elapsedMs(2500000) == 1500);

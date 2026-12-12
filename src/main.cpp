@@ -37,6 +37,10 @@ static void loadConfig() {
   detector.cfg.stripW = prefs.getUChar("stripW", 4);
   detector.cfg.pixThresh = prefs.getUChar("pix", 25);
   detector.cfg.areaPct = prefs.getUChar("area", 20);
+  detector.cfg.yMinPct = prefs.getUChar("ymin", 0);
+  detector.cfg.yMaxPct = prefs.getUChar("ymax", 100);
+  detector.cfg.maxPct = prefs.getUChar("maxp", 100);
+  detector.cfg.maxMs = prefs.getUShort("maxms", 0);
   detector.cfg.cooldownMs = prefs.getUShort("cool", 500);
   timer.targetLaps = prefs.getUChar("laps", 1);
   prefs.end();
@@ -48,6 +52,10 @@ static void saveConfig() {
   prefs.putUChar("stripW", detector.cfg.stripW);
   prefs.putUChar("pix", detector.cfg.pixThresh);
   prefs.putUChar("area", detector.cfg.areaPct);
+  prefs.putUChar("ymin", detector.cfg.yMinPct);
+  prefs.putUChar("ymax", detector.cfg.yMaxPct);
+  prefs.putUChar("maxp", detector.cfg.maxPct);
+  prefs.putUShort("maxms", detector.cfg.maxMs);
   prefs.putUShort("cool", detector.cfg.cooldownMs);
   prefs.putUChar("laps", timer.targetLaps);
   prefs.end();
@@ -91,7 +99,7 @@ static void detectTask(void*) {
     if (fb->width == FW && fb->height == FH) {
       xSemaphoreTake(lock, portMAX_DELAY);
       if (detector.process(fb->buf, FW, FH, (uint32_t)(nowUs / 1000))) {
-        timer.onCross(nowUs);
+        timer.onCross((int64_t)detector.triggerMs * 1000);  // entry time, not decision time
         crossings++;
       }
       if (millis() - lastPreview > 200) {
@@ -122,6 +130,7 @@ static void handleState() {
   j += ",\"lap\":";       j += timer.currentLapMs(nowUs);
   j += ",\"crossings\":"; j += crossings;
   j += ",\"activity\":";  j += detector.activityPct;
+  j += ",\"rejected\":";  j += detector.rejected;
   j += ",\"fps\":";       j += String(fps, 1);
   j += ",\"laps\":[";
   const auto& laps = timer.laps();
@@ -131,6 +140,10 @@ static void handleState() {
   j += ",\"pix\":";      j += detector.cfg.pixThresh;
   j += ",\"area\":";     j += detector.cfg.areaPct;
   j += ",\"cool\":";     j += detector.cfg.cooldownMs;
+  j += ",\"ymin\":";     j += detector.cfg.yMinPct;
+  j += ",\"ymax\":";     j += detector.cfg.yMaxPct;
+  j += ",\"maxp\":";     j += detector.cfg.maxPct;
+  j += ",\"maxms\":";    j += detector.cfg.maxMs;
   j += ",\"laps\":";     j += timer.targetLaps;
   j += ",\"w\":";        j += FW;
   j += ",\"h\":";        j += FH;
@@ -160,6 +173,10 @@ static void handleConfig() {
   c.pixThresh = argOr("pix", c.pixThresh, 1, 255);
   c.areaPct = argOr("area", c.areaPct, 1, 100);
   c.cooldownMs = argOr("cool", c.cooldownMs, 0, 10000);
+  c.yMinPct = argOr("ymin", c.yMinPct, 0, 99);
+  c.yMaxPct = argOr("ymax", c.yMaxPct, 1, 100);
+  c.maxPct = argOr("maxp", c.maxPct, 1, 100);
+  c.maxMs = argOr("maxms", c.maxMs, 0, 5000);
   timer.targetLaps = argOr("laps", timer.targetLaps, 0, 99);
   xSemaphoreGive(lock);
   saveConfig();

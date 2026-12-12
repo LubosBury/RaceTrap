@@ -36,7 +36,11 @@ Pro setiny sekundy je lepší levná IR závora na GPIO (možné rozšíření).
 1. Kameru dej z boku trati, kolmo na směr jízdy.
 2. V UI klikni do náhledu na místo, kde má být čára.
 3. Nech projet auto a sleduj sloupec „aktivita“: má při průjezdu výrazně přeskočit práh, v klidu být u nuly.
-4. Ladí se citlivost pixelu, % plochy a cooldown.
+4. Když detekce chytá i člověka za autem:
+   - ořízni čáru jen na trať (**Horní/Dolní okraj čáry**), ideálně s kamerou nízko nad zemí,
+   - zapni **Max. velikost objektu** (noha/člověk zakryje víc čáry než auto),
+   - zapni **Max. doba na čáře** (auto projede rychle, člověk pomalu; zkus 300–500 ms).
+   S filtry se průjezd potvrdí až po opuštění čáry, ale čas se počítá od vjezdu, takže přesnost se nemění.
 
 ## Plán
 
