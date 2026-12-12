@@ -95,7 +95,7 @@ function beep(){if(!sound)return;actx=actx||new AudioContext();
   g.gain.setValueAtTime(.3,actx.currentTime);g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+.15);
   o.connect(g).connect(actx.destination);o.start();o.stop(actx.currentTime+.15)}
 
-// [id, api key, group, name, hint, min, max, step, unit, offValue]
+// [id, api key, group, name, hint, min, max, step, unit, offValue, scale (api = shown * scale)]
 const C=[
  ['lineX','lineX','1. Kde je čára','Pozice čáry','Vodorovná poloha čáry v obraze. Nejrychleji ji nastavíš ťuknutím do náhledu.',0,159,1,' px'],
  ['stripW','stripW','','Šířka čáry','Jak široký pruh se hlídá. Užší = přesnější čas, širší = spolehlivější u rychlých aut. Obvykle 3–6.',1,32,1,' px'],
@@ -105,7 +105,7 @@ const C=[
  ['area','area','','Kolik čáry musí auto zakrýt','Kolik procent čáry se musí změnit, aby to byl průjezd (červená značka u Aktivity). Malé auto daleko = nižší hodnota.',1,80,1,' %'],
  ['maxp','maxp','3. Filtr proti člověku','Max. velikost objektu','Co zakryje víc čáry než tolik, je moc velké na auto (noha, člověk) a ignoruje se. 100 = vypnuto.',5,100,1,' %',100],
  ['maxms','maxms','','Max. doba na čáře','Auto čárou projede rychle, člověk pomalu. Co je na čáře déle, se ignoruje. 0 = vypnuto. Zkus 300–500 ms.',0,2000,50,' ms',0],
- ['cool','cool','4. Závod','Pauza po průjezdu','Jak dlouho po průjezdu se čára nehlídá, aby jedno auto nezapočítalo dvakrát.',100,5000,100,' ms'],
+ ['cool','cool','4. Závod','Pauza po průjezdu','Jak dlouho po průjezdu se čára nehlídá, aby jedno auto nezapočítalo dvakrát. Nastav o kus kratší, než je nejrychlejší kolo (např. 2 s).',0.5,30,0.5,' s',undefined,1000],
  ['laps_t','laps','','Počet kol','Po kolika kolech se čas zastaví. 1 = start a cíl, 0 = neomezeně.',0,20,1,'',0],
 ];
 const fmtV=(c,v)=>(c[9]!==undefined&&+v===c[9])?(c[0]=='laps_t'?'∞':'vyp.'):v+c[8];
@@ -114,13 +114,13 @@ const fmtV=(c,v)=>(c[9]!==undefined&&+v===c[9])?(c[0]=='laps_t'?'∞':'vyp.'):v+
   '<div class="hint">'+c[4]+'</div><div class="in"><button data-d="-1" data-id="'+c[0]+'">−</button>'+
   '<input type="range" id="'+c[0]+'" min="'+c[5]+'" max="'+c[6]+'" step="'+c[7]+'"><button data-d="1" data-id="'+c[0]+'">+</button></div></div>'}
  $('ctls').innerHTML=h}
-const send=c=>post('/api/config?'+c[1]+'='+$(c[0]).value);
+const send=c=>post('/api/config?'+c[1]+'='+Math.round($(c[0]).value*(c[10]||1)));
 const show=c=>{$('v_'+c[0]).textContent=fmtV(c,$(c[0]).value)};
 for(const c of C){const el=$(c[0]);
   el.oninput=()=>{show(c);editing=Date.now();draw()};
   el.onchange=()=>send(c)}
 $('ctls').onclick=e=>{const b=e.target.closest('button');if(!b)return;const c=C.find(c=>c[0]==b.dataset.id),el=$(c[0]);
-  el.value=+el.value+b.dataset.d*c[7];show(c);editing=Date.now();draw();send(c)};
+  el.value=Math.round((+el.value+b.dataset.d*c[7])*100)/100;show(c);editing=Date.now();draw();send(c)};
 
 function draw(){const c=$('ov'),img=$('cam');if(!st)return;
   c.width=st.cfg.w;c.height=st.cfg.h;const x=+$('lineX').value,w=+$('stripW').value;
@@ -137,7 +137,7 @@ $('ov').onclick=e=>{if(!st)return;const r=e.target.getBoundingClientRect();
 async function poll(){
   try{const s=await (await fetch('/api/state')).json();st=s;rxAt=performance.now();
     if(lastCross!==null&&s.crossings>lastCross)beep();lastCross=s.crossings;
-    if(!cfgLoaded||Date.now()-editing>2000){for(const c of C){$(c[0]).value=s.cfg[c[1]];show(c)}cfgLoaded=true}
+    if(!cfgLoaded||Date.now()-editing>2000){for(const c of C){$(c[0]).value=s.cfg[c[1]]/(c[10]||1);show(c)}cfgLoaded=true}
     $('actv').textContent=s.activity+' % / práh '+s.cfg.area+' %';
     $('actbar').style.width=s.activity+'%';$('actth').style.left=s.cfg.area+'%';
     $('actbar').style.background=s.activity>=s.cfg.area?'#e33':'#3d7';

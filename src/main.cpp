@@ -38,7 +38,7 @@ static void loadConfig() {
   detector.cfg.yMaxPct = prefs.getUChar("ymax", 100);
   detector.cfg.maxPct = prefs.getUChar("maxp", 100);
   detector.cfg.maxMs = prefs.getUShort("maxms", 0);
-  detector.cfg.cooldownMs = prefs.getUShort("cool", 500);
+  detector.cfg.cooldownMs = prefs.getUShort("cool", 2000);
   timer.targetLaps = prefs.getUChar("laps", 1);
   prefs.end();
 }
@@ -167,7 +167,7 @@ static void handleConfig() {
   c.stripW = argOr("stripW", c.stripW, 1, 32);
   c.pixThresh = argOr("pix", c.pixThresh, 1, 255);
   c.areaPct = argOr("area", c.areaPct, 1, 100);
-  c.cooldownMs = argOr("cool", c.cooldownMs, 0, 10000);
+  c.cooldownMs = argOr("cool", c.cooldownMs, 0, 60000);
   c.yMinPct = argOr("ymin", c.yMinPct, 0, 99);
   c.yMaxPct = argOr("ymax", c.yMaxPct, 1, 100);
   c.maxPct = argOr("maxp", c.maxPct, 1, 100);

@@ -10,7 +10,7 @@ Kamera hlídá pomyslnou čáru. První průjezd spustí čas, další průjezd 
   Zpracovává se jen úzký svislý pruh obrazu = „čára“. Pruh se porovnává s pozadím
   (pomalu se adaptuje na změny světla). Když se změní dost pixelů, je to průjezd.
 - **Ochrana proti dvojitému triggeru:** po průjezdu musí auto čáru opustit a uběhnout
-  cooldown (výchozí 500 ms), než se čára znovu „nabije“.
+  pauza po průjezdu (výchozí 2 s), než se čára znovu „nabije“.
 - **Časomíra:** 1. průjezd = start, každý další = kolo. Po dosažení nastaveného počtu kol
   se stopne (výchozí 1 kolo = klasický start → stop).
 - **Web UI:** přímo z ESP32 na `http://racetrap.local` (nebo IP ze sériové linky):
