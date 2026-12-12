@@ -8,6 +8,7 @@
 
 #include "detector.h"
 #include "lap_timer.h"
+#include "standings.h"
 #include "net.h"
 #include "web_ui.h"
 
@@ -21,11 +22,57 @@ static Preferences prefs;
 static LineDetector detector;
 static LapTimer timer;
 static SemaphoreHandle_t lock;
+static TaskHandle_t detectHandle = nullptr;
 
 static uint8_t preview[FW * FH];  // last frame copy for /snapshot.jpg
 static float fps = 0;
 static uint32_t crossings = 0;    // lets the UI beep on every crossing
 static uint32_t resets = 0;       // lets MQTT notice a reset
+static Standings standings;       // racers + recorded runs (guarded by lock)
+static bool runRecorded = false;  // current run already stored?
+static uint32_t standingsRev = 0; // bumps on every change, UI/MQTT refresh on it
+
+static String jsonEsc(const std::string& s) {
+  String o;
+  for (char c : s) {
+    if (c == '"' || c == '\\') o += '\\';
+    if ((uint8_t)c >= 0x20) o += c;
+  }
+  return o;
+}
+
+// ---------- racers persistence (call WITHOUT the lock held) ----------
+static void saveStandings() {
+  xSemaphoreTake(lock, portMAX_DELAY);
+  const std::string rs = standings.racersStr(), us = standings.runsStr();
+  const int cur = standings.current;
+  xSemaphoreGive(lock);
+  prefs.begin("race", false);
+  prefs.putString("racers", rs.c_str());
+  prefs.putBytes("runs", us.data(), us.size());
+  prefs.putInt("cur", cur);
+  prefs.end();
+}
+
+static void loadStandings() {
+  prefs.begin("race", true);
+  const String rs = prefs.getString("racers", "");
+  std::string us(prefs.getBytesLength("runs"), '\0');
+  if (!us.empty()) prefs.getBytes("runs", &us[0], us.size());
+  const int cur = prefs.getInt("cur", -1);
+  prefs.end();
+  standings.load(rs.c_str(), us, cur);
+}
+
+// Stores the run under the current racer: when the timer finishes, or on reset
+// in unlimited-laps mode. Caller holds the lock. Returns true if something was stored.
+static bool recordRunLocked() {
+  if (runRecorded || timer.laps().empty()) return false;
+  runRecorded = true;
+  if (!standings.record(timer.laps())) return false;
+  standingsRev++;
+  return true;
+}
 
 // ---------- config persistence ----------
 static void loadConfig() {
@@ -128,6 +175,9 @@ static void handleState() {
   j += ",\"crossings\":"; j += crossings;
   j += ",\"activity\":";  j += detector.activityPct;
   j += ",\"rejected\":";  j += detector.rejected;
+  j += ",\"rev\":";       j += standingsRev;
+  j += ",\"racer\":\"";  j += standings.current >= 0 ? jsonEsc(standings.racers[standings.current]) : String("");
+  j += "\"";
   j += ",\"fps\":";       j += String(fps, 1);
   j += ",\"laps\":[";
   const auto& laps = timer.laps();
@@ -194,6 +244,53 @@ static void handleSnapshot() {
   free(jpg);
 }
 
+static void handleRacersGet() {
+  String j;
+  j.reserve(2048);
+  xSemaphoreTake(lock, portMAX_DELAY);
+  j += "{\"rev\":"; j += standingsRev;
+  j += ",\"current\":"; j += standings.current;
+  j += ",\"next\":"; j += standings.next();
+  j += ",\"racers\":[";
+  for (size_t i = 0; i < standings.racers.size(); i++) {
+    if (i) j += ',';
+    j += '"'; j += jsonEsc(standings.racers[i]); j += '"';
+  }
+  j += "],\"runs\":[";
+  for (size_t i = 0; i < standings.runs.size(); i++) {
+    const Run& r = standings.runs[i];
+    if (i) j += ',';
+    j += '['; j += r.racer; j += ",[";
+    for (size_t k = 0; k < r.laps.size(); k++) { if (k) j += ','; j += r.laps[k]; }
+    j += "]]";
+  }
+  j += "]}";
+  xSemaphoreGive(lock);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", j);
+}
+
+// POST /api/racers  add=<name> | del=<i> | cur=<i> | next=1 | undo=1 | clear=1
+static void handleRacersPost() {
+  xSemaphoreTake(lock, portMAX_DELAY);
+  if (server.hasArg("add")) standings.add(server.arg("add").c_str());
+  if (server.hasArg("del")) standings.remove(server.arg("del").toInt());
+  if (server.hasArg("cur")) standings.select(server.arg("cur").toInt());
+  if (server.hasArg("next")) {  // finish this run (unlimited mode), hand over to the next racer, fresh start
+    if (timer.targetLaps == 0) recordRunLocked();
+    standings.select(standings.next());
+    timer.reset();
+    runRecorded = false;
+    resets++;
+  }
+  if (server.hasArg("undo")) standings.undoLast();
+  if (server.hasArg("clear")) standings.clearRuns();
+  standingsRev++;
+  xSemaphoreGive(lock);
+  saveStandings();
+  server.send(204);
+}
+
 RaceSnapshot getRaceSnapshot() {
   RaceSnapshot r;
   static const char* names[] = {"armed", "running", "finished"};
@@ -201,16 +298,28 @@ RaceSnapshot getRaceSnapshot() {
   r.state = names[timer.state()];
   r.laps = timer.laps();
   r.elapsedMs = timer.elapsedMs(esp_timer_get_time());
-  r.crossings = crossings + resets;
+  r.crossings = crossings + resets + standingsRev;
+  r.racer = standings.current >= 0 ? standings.racers[standings.current].c_str() : "";
+  const int ld = standings.leader();
+  r.leader = ld >= 0 ? standings.racers[ld].c_str() : "";
   xSemaphoreGive(lock);
   return r;
 }
 
+void stopCamera() {
+  if (detectHandle) vTaskSuspend(detectHandle);
+  delay(100);  // let an in-flight frame finish
+  esp_camera_deinit();
+}
+
 void resetRace() {
   xSemaphoreTake(lock, portMAX_DELAY);
+  const bool stored = timer.targetLaps == 0 && recordRunLocked();  // unlimited mode: reset ends the run
   timer.reset();
+  runRecorded = false;
   resets++;
   xSemaphoreGive(lock);
+  if (stored) saveStandings();
 }
 
 void setup() {
@@ -220,6 +329,7 @@ void setup() {
                 ESP.getChipRevision(), ESP.getChipCores(), (unsigned)(ESP.getFlashChipSize() >> 20), (unsigned)(ESP.getPsramSize() >> 10));
   lock = xSemaphoreCreateMutex();
   loadConfig();
+  loadStandings();
   if (!initCamera()) {
     Serial.println("Camera init failed – check ribbon cable / board env in platformio.ini. Rebooting.");
     delay(3000);
@@ -232,13 +342,21 @@ void setup() {
   server.on("/api/reset", HTTP_POST, handleReset);
   server.on("/api/config", HTTP_POST, handleConfig);
   server.on("/snapshot.jpg", HTTP_GET, handleSnapshot);
+  server.on("/api/racers", HTTP_GET, handleRacersGet);
+  server.on("/api/racers", HTTP_POST, handleRacersPost);
   server.begin();
 
   // Detection on core 1 next to loop(); Wi-Fi stack lives on core 0.
-  xTaskCreatePinnedToCore(detectTask, "detect", 8192, nullptr, 2, nullptr, 1);
+  xTaskCreatePinnedToCore(detectTask, "detect", 8192, nullptr, 2, &detectHandle, 1);
 }
 
 void loop() {
+  // Store a finished run under the current racer.
+  xSemaphoreTake(lock, portMAX_DELAY);
+  const bool stored = timer.state() == LapTimer::FINISHED && recordRunLocked();
+  xSemaphoreGive(lock);
+  if (stored) saveStandings();
+
   server.handleClient();
   netLoop();
   delay(1);

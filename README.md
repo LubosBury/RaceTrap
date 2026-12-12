@@ -16,6 +16,18 @@ Kamera hlídá pomyslnou čáru. První průjezd spustí čas, další průjezd 
 - **Web UI:** přímo z ESP32 na `http://racetrap.local` (nebo IP ze sériové linky):
   živé stopky, historie kol, nejlepší kolo, pípnutí při průjezdu, kalibrace čáry s náhledem.
 
+## Závodníci a výsledky
+
+Jezdí se postupně jedním autem (kamera auta nerozliší).
+1. Na záložce **Výsledky** přidej závodníky.
+2. Na záložce **Závod** vyber, kdo jede, a jeď. Dokončená jízda (po nastaveném počtu kol) se uloží k závodníkovi.
+   V režimu ∞ kol se jízda uloží tlačítkem Nový závod nebo Další.
+3. Tlačítko **Další: jméno** předá auto dalšímu v pořadí a připraví novou jízdu.
+4. Výsledková tabulka řadí podle nejlepšího kola nebo nejlepší jízdy, ukazuje průměr kola a počet jízd.
+   Výsledky přežijí restart. Jde smazat poslední jízdu nebo vše.
+
+V Home Assistantu přibudou senzory **Závodník** (kdo jede) a **Vede** (nejrychlejší kolo).
+
 ## Přesnost (upřímně)
 
 Kamera dá cca 25–50 fps → rozlišení **±20–40 ms**. Na domácí závody stačí.
