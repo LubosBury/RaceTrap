@@ -13,7 +13,7 @@ struct DetectorConfig {
   uint8_t areaPct = 20;      // % of strip pixels that must change to trigger
   uint8_t maxPct = 100;      // reject crossing if activity ever exceeds this (100 = off)
   uint16_t maxMs = 0;        // reject crossing if line stays occupied longer (0 = off)
-  uint16_t cooldownMs = 500; // min time between two triggers
+  uint16_t cooldownMs = 2000; // min time between two triggers (laps are >= 3 s)
 };
 
 // Watches a narrow vertical strip of a grayscale frame and reports a crossing

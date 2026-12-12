@@ -1,127 +1,214 @@
 #pragma once
 #include <pgmspace.h>
 
-// Single-page UI. Polls /api/state at 10 Hz, interpolates the clock locally.
+// Single-page UI with three tabs (Race / Calibration / Settings).
+// Polls /api/state at 10 Hz and interpolates the clock locally.
 static const char INDEX_HTML[] PROGMEM = R"HTML(<!doctype html>
 <html lang="cs"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111">
 <title>RaceTrap</title>
 <style>
-:root{color-scheme:dark;font-family:system-ui,sans-serif}
-body{margin:0;background:#111;color:#eee}
-main{max-width:720px;margin:auto;padding:16px}
-h1{margin:0 0 8px;font-size:20px}
-#clock{font:700 clamp(48px,16vw,120px)/1 ui-monospace,monospace;text-align:center;margin:16px 0}
-#status{text-align:center;color:#aaa;margin-bottom:12px}
-.armed{color:#fc3}.running{color:#3d7}.finished{color:#6af}
-button{font-size:18px;padding:12px 20px;border:0;border-radius:8px;background:#333;color:#eee}
-button.primary{background:#e33;color:#fff}
+:root{color-scheme:dark;font-family:system-ui,sans-serif;--bg:#111;--card:#1c1c1c;--card2:#262626;--acc:#6af;--ok:#3d7;--bad:#e33;--mut:#999}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#eee;padding-bottom:calc(68px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;max-width:1100px;margin:auto}
+h1{margin:0;font-size:18px}
+#conn{font-size:13px;color:var(--mut)}
+.view{display:none;max-width:1100px;margin:auto;padding:0 16px 16px}
+.view.on{display:block}
+button{font:inherit;font-size:17px;min-height:48px;padding:0 18px;border:0;border-radius:10px;background:var(--card2);color:#eee;cursor:pointer}
+button.primary{background:var(--bad);color:#fff;font-weight:600}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center}
-table{width:100%;border-collapse:collapse;margin-top:12px;font-family:ui-monospace,monospace}
-td,th{padding:6px;border-bottom:1px solid #333;text-align:right}
-tr.best td{color:#3d7;font-weight:700}
-details{margin-top:20px;background:#1b1b1b;border-radius:8px;padding:12px}
-summary{cursor:pointer;font-weight:600;font-size:18px;padding:8px 0}
-#camwrap{position:relative;margin:12px 0;aspect-ratio:4/3;background:#000;border-radius:8px;overflow:hidden}
-#cam,#ov{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;display:block}
-#ov{cursor:crosshair}
-#act{height:24px;background:#333;border-radius:12px;position:relative;overflow:hidden;margin-top:8px}
-#actbar{height:100%;background:#3d7;width:0;transition:width .1s}
-#actth{position:absolute;top:0;bottom:0;width:3px;background:#e33}
-h3{margin:22px 0 4px;font-size:17px}
-.ctl{background:#232323;border-radius:10px;padding:12px;margin:10px 0}
-.ctl .hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-weight:600}
-.ctl .val{font:700 20px ui-monospace,monospace;color:#6af;white-space:nowrap}
-.ctl .hint{color:#999;font-size:14px;margin:4px 0 8px;line-height:1.35}
-.ctl .in{display:flex;align-items:center;gap:10px}
-.ctl button{width:48px;height:48px;padding:0;font-size:26px;flex:none}
-input[type=range]{flex:1;height:48px;margin:0;accent-color:#6af}
-input[type=range]::-webkit-slider-thumb{width:32px;height:32px}
-input[type=range]::-moz-range-thumb{width:32px;height:32px}
-small{color:#888}
-</style></head><body><main>
-<h1>🏁 RaceTrap</h1>
-<div id="clock">0:00.000</div>
-<div id="status" class="armed">Připraveno – čeká na průjezd</div>
-<div class="row">
-  <button class="primary" onclick="post('/api/reset')">Nový závod</button>
-  <button onclick="sound=!sound;this.textContent=sound?'🔊 Zvuk':'🔇 Zvuk'">🔊 Zvuk</button>
-</div>
-<table id="laps"></table>
+#clock{font:700 clamp(56px,17vw,150px)/1 ui-monospace,monospace;text-align:center;margin:12px 0 6px;font-variant-numeric:tabular-nums}
+#status{text-align:center;font-size:18px;margin-bottom:14px}
+.armed{color:#fc3}.running{color:var(--ok)}.finished{color:var(--acc)}
+.chips{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:14px 0 4px}
+.chips button{min-width:52px;padding:0 12px;font-size:16px}
+.chips button.sel{background:var(--acc);color:#000;font-weight:700}
+.lbl{color:var(--mut);font-size:14px;text-align:center}
+table{width:100%;max-width:560px;margin:14px auto 0;border-collapse:collapse;font:16px ui-monospace,monospace}
+td,th{padding:8px 6px;border-bottom:1px solid #2a2a2a;text-align:right}
+th{color:var(--mut);font-weight:500}
+tr.best td{color:var(--ok);font-weight:700}
+.cal{display:grid;gap:14px}
+.pv{position:sticky;top:0;z-index:2;background:var(--bg);padding:6px 0}
+#camwrap{position:relative;aspect-ratio:4/3;background:#000;border-radius:10px;overflow:hidden;max-height:38vh;margin:auto}
+#cam,#ov{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+#ov{cursor:crosshair;touch-action:manipulation}
+.actrow{display:flex;justify-content:space-between;font-size:14px;margin-top:8px}
+#act{height:14px;background:#333;border-radius:7px;position:relative;overflow:hidden;margin-top:4px}
+#actbar{height:100%;background:var(--ok);width:0;transition:width .1s}
+#actth{position:absolute;top:0;bottom:0;width:3px;background:var(--bad)}
+#info{color:var(--mut);font-size:13px;margin-top:6px}
+.tabs2{display:flex;gap:6px;margin-bottom:8px}
+.tabs2 button{flex:1;padding:0 6px;font-size:15px}
+.tabs2 button.sel{background:var(--acc);color:#000;font-weight:700}
+.ctl{background:var(--card);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.ctl .hd{display:flex;align-items:center;gap:8px;font-weight:600}
+.ctl .hd span:first-child{flex:1}
+.q{min-height:30px;min-width:30px;padding:0;border-radius:50%;font-size:15px;color:var(--mut)}
+.val{font:700 18px ui-monospace,monospace;color:var(--acc);white-space:nowrap}
+.hint{display:none;color:var(--mut);font-size:14px;margin:6px 0 2px;line-height:1.35}
+.ctl.open .hint{display:block}
+.in{display:flex;align-items:center;gap:8px;margin-top:4px}
+.in button{width:44px;min-height:44px;padding:0;font-size:24px;flex:none}
+input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--acc)}
+.tip{color:var(--mut);font-size:14px;line-height:1.4;margin:4px 0 8px}
+@media (min-width:820px){
+ .cal{grid-template-columns:1.15fr 1fr;align-items:start}
+ .pv{top:8px}
+ #camwrap{max-height:none}
+}
+.cards{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.cards>*{min-width:0}
+@media (min-width:820px){.cards{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.card{background:var(--card);border-radius:12px;padding:14px}
+.card h3{margin:0 0 6px;font-size:17px}
+.frm{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.frm input{width:100%;font:inherit;font-size:17px;padding:10px 12px;border-radius:8px;border:1px solid #3a3a3a;background:#141414;color:#eee;min-height:46px}
+code{background:#333;padding:1px 4px;border-radius:4px}
+#netst{font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.msg{color:var(--acc);font-size:14px;min-height:1em}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#181818;border-top:1px solid #2a2a2a;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{flex:1;border-radius:0;background:none;min-height:60px;font-size:13px;color:var(--mut);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+nav button b{font-size:22px;font-weight:400}
+nav button.sel{color:var(--acc)}
+</style></head><body>
+<header><h1>🏁 RaceTrap</h1><span id="conn"></span></header>
 
-<details id="cal"><summary>Kalibrace</summary>
-<p class="hint" style="color:#aaa;line-height:1.4">Postup: 1) ťukni do náhledu, kam má vést čára, 2) nech projet auto a sleduj pruh <b>Aktivita</b>: při průjezdu musí přeskočit červenou značku, v klidu má být u nuly, 3) když chytá i tebe, ořízni pruh na trať a zapni filtry.</p>
-<div id="camwrap"><img id="cam" alt="náhled kamery"><canvas id="ov"></canvas></div>
-<div class="hd" style="display:flex;justify-content:space-between"><b>Aktivita na čáře</b><span id="actv"></span></div>
-<div id="act"><div id="actbar"></div><div id="actth"></div></div>
-<p><small id="info"></small></p>
-<div id="ctls"></div>
-</details>
-</main>
+<section class="view on" id="v-race">
+  <div id="clock">0:00.000</div>
+  <div id="status" class="armed">Připraveno – čeká na průjezd</div>
+  <div class="row">
+    <button class="primary" onclick="post('/api/reset')">Nový závod</button>
+    <button id="snd" onclick="sound=!sound;this.textContent=sound?'🔊':'🔇'">🔊</button>
+  </div>
+  <div class="chips" id="lapchips"></div>
+  <div class="lbl">Počet kol (1 = start → cíl)</div>
+  <table id="laps"></table>
+</section>
+
+<section class="view" id="v-cal"><div class="cal">
+  <div class="pv">
+    <div id="camwrap"><img id="cam" alt=""><canvas id="ov"></canvas></div>
+    <div class="actrow"><b>Aktivita na čáře</b><span id="actv"></span></div>
+    <div id="act"><div id="actbar"></div><div id="actth"></div></div>
+    <div id="info"></div>
+  </div>
+  <div>
+    <p class="tip">Ťukni do náhledu, kam má vést čára. Při průjezdu auta musí aktivita přeskočit červenou značku, v klidu má být u nuly. U každého nastavení najdeš vysvětlení pod <b>?</b>.</p>
+    <div class="tabs2" id="grp"></div>
+    <div id="ctls"></div>
+  </div>
+</div></section>
+
+<section class="view" id="v-set"><div class="cards">
+  <div class="card"><h3>Stav</h3><div id="netst">…</div></div>
+  <div class="card"><h3>Domácí Wi-Fi</h3>
+    <div class="tip">Jen 2,4 GHz. Po uložení se kamera restartuje a připojí. Když se nepřipojí, naskočí zase Wi-Fi <b>RaceTrap</b>. Jde to i z Home Assistantu přes „Improv via BLE“.</div>
+    <form class="frm" onsubmit="return sendForm(this,'/api/wifi','Ukládám, kamera se restartuje…',$('wmsg'))">
+      <input name="ssid" placeholder="Název sítě (SSID)" required autocomplete="off">
+      <input name="pass" type="password" placeholder="Heslo">
+      <button class="primary">Uložit a připojit</button><div class="msg" id="wmsg"></div></form></div>
+  <div class="card"><h3>Home Assistant (MQTT)</h3>
+    <div class="tip">Broker = IP Home Assistantu s doplňkem Mosquitto. Entity se v HA objeví samy.</div>
+    <form class="frm" onsubmit="return sendForm(this,'/api/mqtt','Uloženo, připojuji…',$('mmsg'))">
+      <input name="host" id="mhost" placeholder="Broker, např. 192.168.1.10">
+      <input name="port" id="mport" type="number" placeholder="Port (1883)">
+      <input name="user" id="muser" placeholder="Uživatel" autocomplete="off">
+      <input name="pass" type="password" placeholder="Heslo (prázdné = beze změny)">
+      <button class="primary">Uložit</button><div class="msg" id="mmsg"></div></form></div>
+  <div class="card"><h3>Aktualizace firmwaru</h3>
+    <div class="tip">Soubor <code>firmware.bin</code> z <code>.pio/build/esp32s3cam/</code>. Trvá asi půl minuty, pak se kamera restartuje.</div>
+    <form class="frm" onsubmit="return upload(this)"><input type="file" name="fw" accept=".bin" required>
+      <button class="primary">Nahrát</button><div class="msg" id="fwmsg"></div></form></div>
+</div></section>
+
+<nav>
+  <button class="sel" data-v="race"><b>⏱</b>Závod</button>
+  <button data-v="cal"><b>🎯</b>Kalibrace</button>
+  <button data-v="set"><b>⚙</b>Nastavení</button>
+</nav>
 <script>
 const $=id=>document.getElementById(id);
 const fmt=ms=>{const m=Math.floor(ms/60000),s=Math.floor(ms/1000)%60,r=ms%1000;
   return m+':'+String(s).padStart(2,'0')+'.'+String(r).padStart(3,'0')};
-let st=null,rxAt=0,lastCross=null,sound=true,cfgLoaded=false,editing=0,actx;
+let st=null,rxAt=0,lastCross=null,sound=true,cfgLoaded=false,editing=0,actx,view='race',grp=0;
 const post=(u,b)=>fetch(u,{method:'POST',body:b});
+const esc=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 
 function beep(){if(!sound)return;actx=actx||new AudioContext();
   const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=1200;
   g.gain.setValueAtTime(.3,actx.currentTime);g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+.15);
   o.connect(g).connect(actx.destination);o.start();o.stop(actx.currentTime+.15)}
 
-// [id, api key, group, name, hint, min, max, step, unit, offValue]
-const C=[
- ['lineX','lineX','1. Kde je čára','Pozice čáry','Vodorovná poloha čáry v obraze. Nejrychleji ji nastavíš ťuknutím do náhledu.',0,159,1,' px'],
- ['stripW','stripW','','Šířka čáry','Jak široký pruh se hlídá. Užší = přesnější čas, širší = spolehlivější u rychlých aut. Obvykle 3–6.',1,32,1,' px'],
- ['ymin','ymin','','Horní okraj čáry','Odkud čára začíná (0 = úplně nahoře). Posuň dolů pod úroveň, kde chodí lidé, ať hlídáš jen trať.',0,99,1,' %'],
- ['ymax','ymax','','Dolní okraj čáry','Kde čára končí (100 = úplně dole).',1,100,1,' %'],
- ['pix','pix','2. Citlivost','Rozdíl jasu','Jak moc se musí pixel změnit, aby se počítal. Nižší = citlivější, ale víc falešných průjezdů (stíny, šum). Obvykle 20–40.',5,120,1,''],
- ['area','area','','Kolik čáry musí auto zakrýt','Kolik procent čáry se musí změnit, aby to byl průjezd (červená značka u Aktivity). Malé auto daleko = nižší hodnota.',1,80,1,' %'],
- ['maxp','maxp','3. Filtr proti člověku','Max. velikost objektu','Co zakryje víc čáry než tolik, je moc velké na auto (noha, člověk) a ignoruje se. 100 = vypnuto.',5,100,1,' %',100],
- ['maxms','maxms','','Max. doba na čáře','Auto čárou projede rychle, člověk pomalu. Co je na čáře déle, se ignoruje. 0 = vypnuto. Zkus 300–500 ms.',0,2000,50,' ms',0],
- ['cool','cool','4. Závod','Pauza po průjezdu','Jak dlouho po průjezdu se čára nehlídá, aby jedno auto nezapočítalo dvakrát.',100,5000,100,' ms'],
- ['laps_t','laps','','Počet kol','Po kolika kolech se čas zastaví. 1 = start a cíl, 0 = neomezeně.',0,20,1,'',0],
-];
-const fmtV=(c,v)=>(c[9]!==undefined&&+v===c[9])?(c[0]=='laps_t'?'∞':'vyp.'):v+c[8];
-{let h='';for(const c of C){if(c[2])h+='<h3>'+c[2]+'</h3>';
-  h+='<div class="ctl"><div class="hd"><span>'+c[3]+'</span><span class="val" id="v_'+c[0]+'"></span></div>'+
-  '<div class="hint">'+c[4]+'</div><div class="in"><button data-d="-1" data-id="'+c[0]+'">−</button>'+
-  '<input type="range" id="'+c[0]+'" min="'+c[5]+'" max="'+c[6]+'" step="'+c[7]+'"><button data-d="1" data-id="'+c[0]+'">+</button></div></div>'}
- $('ctls').innerHTML=h}
-const send=c=>post('/api/config?'+c[1]+'='+$(c[0]).value);
-const show=c=>{$('v_'+c[0]).textContent=fmtV(c,$(c[0]).value)};
-for(const c of C){const el=$(c[0]);
-  el.oninput=()=>{show(c);editing=Date.now();draw()};
-  el.onchange=()=>send(c)}
-$('ctls').onclick=e=>{const b=e.target.closest('button');if(!b)return;const c=C.find(c=>c[0]==b.dataset.id),el=$(c[0]);
-  el.value=+el.value+b.dataset.d*c[7];show(c);editing=Date.now();draw();send(c)};
+document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;view=b.dataset.v;
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('sel',x==b));
+  document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id=='v-'+view));
+  if(view=='set')netInfo();scrollTo(0,0)};
 
-function draw(){const c=$('ov'),img=$('cam');if(!st)return;
+const LAPS=[1,3,5,10,0];
+$('lapchips').innerHTML=LAPS.map(n=>'<button data-n="'+n+'">'+(n||'∞')+'</button>').join('');
+$('lapchips').onclick=e=>{const b=e.target.closest('button');if(!b)return;post('/api/config?laps='+b.dataset.n);
+  if(st)st.cfg.laps=+b.dataset.n;markLaps()};
+function markLaps(){if(st)document.querySelectorAll('#lapchips button').forEach(b=>b.classList.toggle('sel',+b.dataset.n==st.cfg.laps))}
+
+// [id, api key, name, hint, min, max, step, unit, offValue, scale (api = shown * scale)]
+const G=[['Čára',[
+ ['lineX','lineX','Pozice čáry','Vodorovná poloha čáry. Nejrychleji ji nastavíš ťuknutím do náhledu.',0,159,1,' px'],
+ ['stripW','stripW','Šířka čáry','Rychlé auto se mezi snímky posune o kus dál a úzkou čáru může „přeskočit“. Délka auta + šířka čáry musí být víc, než auto ujede za jeden snímek. Přesnost času to nezhorší.',1,64,1,' px'],
+ ['ymin','ymin','Horní okraj','Odkud čára začíná (0 = úplně nahoře). Posuň dolů pod úroveň, kde chodí lidé.',0,99,1,' %'],
+ ['ymax','ymax','Dolní okraj','Kde čára končí (100 = úplně dole).',1,100,1,' %']]],
+ ['Citlivost',[
+ ['pix','pix','Rozdíl jasu','Jak moc se musí pixel změnit, aby se počítal. Nižší = citlivější, ale víc falešných průjezdů (stíny, šum). Obvykle 20–40.',5,120,1,''],
+ ['area','area','Zakrytí čáry','Kolik procent čáry musí auto zakrýt (červená značka u Aktivity). Malé nebo vzdálené auto = nižší hodnota.',1,80,1,' %'],
+ ['cool','cool','Pauza po průjezdu','Jak dlouho po průjezdu se čára nehlídá, aby se jedno auto nezapočítalo dvakrát. Nastav kratší než nejrychlejší kolo.',0.5,30,0.5,' s',undefined,1000]]],
+ ['Filtr na lidi',[
+ ['maxp','maxp','Max. velikost','Co zakryje víc čáry než tolik, je moc velké na auto (noha, člověk) a ignoruje se. 100 = vypnuto. Zkus 50–60 %.',5,100,1,' %',100],
+ ['maxms','maxms','Max. doba na čáře','Auto projede rychle, člověk pomalu. Co je na čáře déle, se ignoruje. 0 = vypnuto. Zkus 300–500 ms.',0,2000,50,' ms',0]]]];
+const C=G.flatMap(g=>g[1]);
+const fmtV=(c,v)=>(c[8]!==undefined&&+v===c[8])?'vyp.':String(v).replace('.',',')+c[7];
+$('grp').innerHTML=G.map((g,i)=>'<button data-g="'+i+'">'+g[0]+'</button>').join('');
+$('ctls').innerHTML=G.map((g,i)=>'<div data-gi="'+i+'">'+g[1].map(c=>
+  '<div class="ctl"><div class="hd"><span>'+c[2]+'</span><button class="q" data-q="1">?</button><span class="val" id="v_'+c[0]+'"></span></div>'+
+  '<div class="hint">'+c[3]+'</div><div class="in"><button data-d="-1" data-id="'+c[0]+'">−</button>'+
+  '<input type="range" id="'+c[0]+'" min="'+c[4]+'" max="'+c[5]+'" step="'+c[6]+'"><button data-d="1" data-id="'+c[0]+'">+</button></div></div>').join('')+'</div>').join('');
+function showGrp(i){grp=i;document.querySelectorAll('#grp button').forEach(b=>b.classList.toggle('sel',+b.dataset.g==i));
+  document.querySelectorAll('[data-gi]').forEach(d=>d.style.display=+d.dataset.gi==i?'':'none')}
+$('grp').onclick=e=>{const b=e.target.closest('button');if(b)showGrp(+b.dataset.g)};showGrp(0);
+const send=c=>post('/api/config?'+c[1]+'='+Math.round($(c[0]).value*(c[9]||1)));
+const show=c=>{$('v_'+c[0]).textContent=fmtV(c,$(c[0]).value)};
+for(const c of C){const el=$(c[0]);el.oninput=()=>{show(c);editing=Date.now();draw()};el.onchange=()=>send(c)}
+$('ctls').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.q){b.closest('.ctl').classList.toggle('open');return}
+  const c=C.find(c=>c[0]==b.dataset.id),el=$(c[0]);
+  el.value=Math.round((+el.value+b.dataset.d*c[6])*100)/100;show(c);editing=Date.now();draw();send(c)};
+
+function draw(){const c=$('ov');if(!st||view!='cal')return;
   c.width=st.cfg.w;c.height=st.cfg.h;const x=+$('lineX').value,w=+$('stripW').value;
   const g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);
-  g.fillStyle=st.activity>=st.cfg.area?'rgba(255,50,50,.6)':'rgba(50,220,120,.5)';
   const y0=Math.floor(c.height*$('ymin').value/100),y1=Math.floor(c.height*$('ymax').value/100);
-  g.fillRect(x-Math.floor(w/2),y0,Math.max(w,1),Math.max(y1-y0,1));
-  g.fillStyle='rgba(0,0,0,.45)';g.fillRect(0,0,c.width,y0);g.fillRect(0,y1,c.width,c.height-y1)}
-
+  g.fillStyle='rgba(0,0,0,.5)';g.fillRect(0,0,c.width,y0);g.fillRect(0,y1,c.width,c.height-y1);
+  g.fillStyle=st.activity>=st.cfg.area?'rgba(255,50,50,.65)':'rgba(50,220,120,.55)';
+  g.fillRect(x-Math.floor(w/2),y0,Math.max(w,1),Math.max(y1-y0,1))}
 $('ov').onclick=e=>{if(!st)return;const r=e.target.getBoundingClientRect();
-  const x=Math.round((e.clientX-r.left)/r.width*st.cfg.w);
-  $('lineX').value=x;$('lineX').oninput();send(C[0])};
+  $('lineX').value=Math.round((e.clientX-r.left)/r.width*st.cfg.w);$('lineX').oninput();send(C[0])};
 
 async function poll(){
-  try{const s=await (await fetch('/api/state')).json();st=s;rxAt=performance.now();
+  try{const s=await (await fetch('/api/state')).json();st=s;rxAt=performance.now();$('conn').textContent=s.fps+' fps';
     if(lastCross!==null&&s.crossings>lastCross)beep();lastCross=s.crossings;
-    if(!cfgLoaded||Date.now()-editing>2000){for(const c of C){$(c[0]).value=s.cfg[c[1]];show(c)}cfgLoaded=true}
-    $('actv').textContent=s.activity+' % / práh '+s.cfg.area+' %';
-    $('actbar').style.width=s.activity+'%';$('actth').style.left=s.cfg.area+'%';
-    $('actbar').style.background=s.activity>=s.cfg.area?'#e33':'#3d7';
-    $('info').textContent=s.fps+' fps → přesnost cca ±'+Math.round(1000/Math.max(s.fps,1))+' ms · odfiltrováno: '+s.rejected;
+    if(!cfgLoaded||Date.now()-editing>2000){for(const c of C){$(c[0]).value=s.cfg[c[1]]/(c[9]||1);show(c)}cfgLoaded=true}
+    markLaps();
     const lbl={armed:'Připraveno – čeká na průjezd',running:'Jede!',finished:'Cíl'};
     $('status').textContent=lbl[s.state]+(s.cfg.laps!=1?' · kolo '+(s.laps.length+(s.state=='running'?1:0))+(s.cfg.laps?'/'+s.cfg.laps:''):'');
     $('status').className=s.state;
-    renderLaps(s);draw();
-  }catch(e){$('status').textContent='Spojení ztraceno…';$('status').className='armed'}
+    if(view=='race')renderLaps(s);
+    if(view=='cal'){$('actv').textContent=s.activity+' % (práh '+s.cfg.area+' %)';
+      $('actbar').style.width=s.activity+'%';$('actth').style.left=s.cfg.area+'%';
+      $('actbar').style.background=s.activity>=s.cfg.area?'var(--bad)':'var(--ok)';
+      $('info').textContent=s.fps+' fps → přesnost ±'+Math.round(1000/Math.max(s.fps,1))+' ms · odfiltrováno: '+s.rejected;draw()}
+  }catch(e){$('status').textContent='Spojení ztraceno…';$('status').className='armed';$('conn').textContent='offline'}
   setTimeout(poll,100)}
 
 function renderLaps(s){const best=s.laps.length?Math.min(...s.laps):null;
@@ -132,8 +219,24 @@ function renderLaps(s){const best=s.laps.length?Math.min(...s.laps):null;
 function tick(){if(st){const live=st.state=='running'?st.elapsed+(performance.now()-rxAt):st.elapsed;
   $('clock').textContent=fmt(Math.floor(live))}requestAnimationFrame(tick)}
 
-const camImg=$('cam');camImg.onload=()=>setTimeout(cam,300);camImg.onerror=()=>setTimeout(cam,1000);
-function cam(){if($('cal').open)camImg.src='/snapshot.jpg?'+Date.now();else setTimeout(cam,500)}
+const camImg=$('cam');camImg.onload=()=>setTimeout(cam,250);camImg.onerror=()=>setTimeout(cam,1000);
+function cam(){if(view=='cal')camImg.src='/snapshot.jpg?'+Date.now();else setTimeout(cam,400)}
+
+async function sendForm(f,url,msg,out){const b=new URLSearchParams(new FormData(f));
+  if(!b.get('pass'))b.delete('pass');
+  try{const r=await fetch(url,{method:'POST',body:b});out.textContent=r.ok?msg:'Chyba: '+await r.text()}catch(e){out.textContent=msg}
+  setTimeout(netInfo,1500);return false}
+async function upload(f){const m=$('fwmsg');m.textContent='Nahrávám…';
+  try{const r=await fetch('/update',{method:'POST',body:new FormData(f)});m.textContent=await r.text()}catch(e){m.textContent='Spojení přerušeno (kamera se asi restartuje)'}
+  return false}
+const MQ={'-4':'broker neodpovídá (timeout)','-3':'spojení spadlo','-2':'broker nedostupný (IP, port, firewall, běží Mosquitto?)','-1':'odpojeno',
+ 1:'nepodporovaná verze MQTT',2:'odmítnuté ID klienta',3:'broker nedostupný',4:'špatné jméno nebo heslo',5:'nepovolený přístup (jméno/heslo)'};
+async function netInfo(){try{const n=await (await fetch('/api/net')).json(),q=n.mqtt;
+  $('netst').innerHTML='Firmware <b>'+n.fw+'</b><br>Wi-Fi: '+(n.sta?'<b>'+esc(n.ssid)+'</b> · '+n.ip+' · signál '+n.rssi+' dBm':'nepřipojeno')+
+   (n.ap?'<br>Běží záložní Wi-Fi RaceTrap':'')+'<br>MQTT: '+(!q.host?'nenastaveno':q.connected?'<span style="color:var(--ok)">připojeno</span>':
+   '<span style="color:var(--bad)">nepřipojeno'+(MQ[q.rc]?' – '+MQ[q.rc]:'')+(q.rc?' (kód '+q.rc+')':'')+'</span>');
+  if(!$('mhost').value){$('mhost').value=q.host;$('mport').value=q.port;$('muser').value=q.user}}catch(e){}}
+setInterval(()=>{if(view=='set')netInfo()},3000);
 
 poll();tick();cam();
 </script></body></html>)HTML";

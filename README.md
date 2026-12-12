@@ -10,7 +10,7 @@ Kamera hlídá pomyslnou čáru. První průjezd spustí čas, další průjezd 
   Zpracovává se jen úzký svislý pruh obrazu = „čára“. Pruh se porovnává s pozadím
   (pomalu se adaptuje na změny světla). Když se změní dost pixelů, je to průjezd.
 - **Ochrana proti dvojitému triggeru:** po průjezdu musí auto čáru opustit a uběhnout
-  cooldown (výchozí 500 ms), než se čára znovu „nabije“.
+  pauza po průjezdu (výchozí 2 s), než se čára znovu „nabije“.
 - **Časomíra:** 1. průjezd = start, každý další = kolo. Po dosažení nastaveného počtu kol
   se stopne (výchozí 1 kolo = klasický start → stop).
 - **Web UI:** přímo z ESP32 na `http://racetrap.local` (nebo IP ze sériové linky):
@@ -30,6 +30,19 @@ Pro setiny sekundy je lepší levná IR závora na GPIO (možné rozšíření).
    - **ESP32-S3 CAM:** USB-C kabel do nativního portu **USB/OTG** (port USB-UART s CH343 na macOS kazí nahrávání), `pio run -t upload` (env `esp32s3cam` je výchozí).
    - **AI-Thinker:** USB-TTL převodník, GPIO0 na GND při flashování, `pio run -e esp32cam -t upload`.
 4. `pio device monitor` ukáže čip, PSRAM, typ kamery (PID) a IP adresu.
+
+## Kam a jak kameru položit
+
+- **Z boku trati, kolmo na směr jízdy**, ideálně nízko (5–20 cm nad zemí). Pak v obraze vidíš hlavně trať a lidi za ní jdou mimo hlídaný pruh.
+- **Pozadí za čárou má být klidné** (zeď, bedna, karton). Žádné okno, televize ani místo, kudy chodíš.
+- **Světlo stálé a dostatečné.** Při šeru se prodlouží expozice, auto se rozmaže a klesne FPS.
+- **Vzdálenost:** tak, aby šířka trati zabrala zhruba polovinu až dvě třetiny obrazu. Moc blízko = auto je rozmazané, moc daleko = auto zabere jen pár pixelů.
+
+### Rychlé auto a FPS
+
+Kamera vidí auto jen v jednotlivých snímcích. Příklad: auto jede 10 m/s (36 km/h) a kamera dává 30 fps, takže se mezi snímky posune o **33 cm**.
+Aby ho čára nemohla „přeskočit“, musí platit **délka auta + šířka pruhu > posun za snímek**. U 30cm auta proto nastav pruh aspoň ~10 cm ve skutečnosti (podle vzdálenosti kamery to je víc pixelů). Širší pruh přesnost času nezhorší.
+Přesnost jednoho průjezdu je ±1 snímek (~30 ms). U kola 3–7 s to je pod 1 %.
 
 ## Kalibrace
 
