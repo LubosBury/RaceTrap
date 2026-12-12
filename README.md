@@ -27,7 +27,7 @@ Pro setiny sekundy je lepší levná IR závora na GPIO (možné rozšíření).
 2. `cp include/secrets.example.h include/secrets.h` a vyplň Wi-Fi.
    Bez toho ESP32 vytvoří vlastní AP **RaceTrap** (heslo `racetrap123`), UI pak na `http://192.168.4.1`.
 3. Flash:
-   - **ESP32-S3 CAM:** USB-C kabel do portu **USB-UART**, `pio run -t upload` (env `esp32s3cam` je výchozí).
+   - **ESP32-S3 CAM:** USB-C kabel do nativního portu **USB/OTG** (port USB-UART s CH343 na macOS kazí nahrávání), `pio run -t upload` (env `esp32s3cam` je výchozí).
    - **AI-Thinker:** USB-TTL převodník, GPIO0 na GND při flashování, `pio run -e esp32cam -t upload`.
 4. `pio device monitor` ukáže čip, PSRAM, typ kamery (PID) a IP adresu.
 
