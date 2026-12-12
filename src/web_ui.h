@@ -98,7 +98,7 @@ function beep(){if(!sound)return;actx=actx||new AudioContext();
 // [id, api key, group, name, hint, min, max, step, unit, offValue, scale (api = shown * scale)]
 const C=[
  ['lineX','lineX','1. Kde je čára','Pozice čáry','Vodorovná poloha čáry v obraze. Nejrychleji ji nastavíš ťuknutím do náhledu.',0,159,1,' px'],
- ['stripW','stripW','','Šířka čáry','Jak široký pruh se hlídá. Užší = přesnější čas, širší = spolehlivější u rychlých aut. Obvykle 3–6.',1,32,1,' px'],
+ ['stripW','stripW','','Šířka čáry','Jak široký pruh se hlídá. Rychlé auto se mezi dvěma snímky posune o kus dál, a když je pruh moc úzký, může ho „přeskočit“. Pruh + délka auta musí být víc, než auto ujede za jeden snímek (viz FPS dole). Přesnost času to nezhorší.',1,64,1,' px'],
  ['ymin','ymin','','Horní okraj čáry','Odkud čára začíná (0 = úplně nahoře). Posuň dolů pod úroveň, kde chodí lidé, ať hlídáš jen trať.',0,99,1,' %'],
  ['ymax','ymax','','Dolní okraj čáry','Kde čára končí (100 = úplně dole).',1,100,1,' %'],
  ['pix','pix','2. Citlivost','Rozdíl jasu','Jak moc se musí pixel změnit, aby se počítal. Nižší = citlivější, ale víc falešných průjezdů (stíny, šum). Obvykle 20–40.',5,120,1,''],

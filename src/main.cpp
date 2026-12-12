@@ -164,7 +164,7 @@ static void handleConfig() {
   xSemaphoreTake(lock, portMAX_DELAY);
   DetectorConfig& c = detector.cfg;
   c.lineX = argOr("lineX", c.lineX, 0, FW - 1);
-  c.stripW = argOr("stripW", c.stripW, 1, 32);
+  c.stripW = argOr("stripW", c.stripW, 1, 64);
   c.pixThresh = argOr("pix", c.pixThresh, 1, 255);
   c.areaPct = argOr("area", c.areaPct, 1, 100);
   c.cooldownMs = argOr("cool", c.cooldownMs, 0, 60000);
