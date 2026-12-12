@@ -70,6 +70,20 @@ input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--acc)}
 code{background:#333;padding:1px 4px;border-radius:4px}
 #netst{font-size:14px;line-height:1.5;overflow-wrap:anywhere}
 .msg{color:var(--acc);font-size:14px;min-height:1em}
+#racer{text-align:center;font-size:22px;font-weight:700;margin-top:4px;min-height:1.2em}
+#racer small{display:block;font-size:13px;color:var(--mut);font-weight:400}
+#nextb{display:none;margin:12px auto 0;background:var(--acc);color:#000;font-weight:700}
+#rchips button.sel{background:var(--ok);color:#000;font-weight:700}
+.rlist{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.rlist span{display:inline-flex;align-items:center;gap:4px;background:var(--card2);border-radius:10px;padding:0 0 0 12px}
+.rlist span button{min-height:40px;padding:0 12px;background:none;color:var(--mut)}
+.lb{font-size:14px;margin-top:4px}.lb td,.lb th{padding:8px 4px}
+.lb td:nth-child(2),.lb th:nth-child(2){text-align:left;font-family:system-ui,sans-serif;max-width:7em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb tr:first-child+tr td{color:#fc3;font-weight:700}
+.seg{display:flex;gap:6px;margin:10px 0}
+.seg button{flex:1;font-size:15px}
+.seg button.sel{background:var(--acc);color:#000;font-weight:700}
+.danger{background:#3a1d1d;color:#f99}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#181818;border-top:1px solid #2a2a2a;padding-bottom:env(safe-area-inset-bottom);z-index:5}
 nav button{flex:1;border-radius:0;background:none;min-height:60px;font-size:13px;color:var(--mut);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 nav button b{font-size:22px;font-weight:400}
@@ -78,16 +92,33 @@ nav button.sel{color:var(--acc)}
 <header><h1>🏁 RaceTrap</h1><span id="conn"></span></header>
 
 <section class="view on" id="v-race">
+  <div id="racer"></div>
   <div id="clock">0:00.000</div>
   <div id="status" class="armed">Připraveno – čeká na průjezd</div>
   <div class="row">
     <button class="primary" onclick="post('/api/reset')">Nový závod</button>
     <button id="snd" onclick="sound=!sound;this.textContent=sound?'🔊':'🔇'">🔊</button>
   </div>
+  <div class="row"><button id="nextb" onclick="post('/api/racers?next=1')"></button></div>
+  <div class="chips" id="rchips"></div>
   <div class="chips" id="lapchips"></div>
   <div class="lbl">Počet kol (1 = start → cíl)</div>
   <table id="laps"></table>
 </section>
+
+<section class="view" id="v-res"><div class="cards">
+  <div class="card"><h3>Výsledky</h3>
+    <div class="seg" id="sortby"><button data-s="lap" class="sel">Nejlepší kolo</button><button data-s="run">Nejlepší jízda</button></div>
+    <table class="lb" id="lb"></table>
+    <div class="tip" id="lbempty">Zatím žádná jízda. Přidej závodníky, vyber, kdo jede, a jeď. Dokončená jízda se uloží sama.</div>
+    <div class="row" style="margin-top:12px"><button onclick="post('/api/racers?undo=1')">Smazat poslední jízdu</button>
+      <button class="danger" onclick="twice(this,()=>post('/api/racers?clear=1'))">Vymazat výsledky</button></div></div>
+  <div class="card"><h3>Závodníci</h3>
+    <div class="tip">Jezdí se postupně jedním autem. Před jízdou vyber na záložce Závod, kdo jede. Po dojetí tlačítko „Další“ předá auto dalšímu.</div>
+    <form class="frm" onsubmit="return addRacer(this)"><input name="n" placeholder="Jméno závodníka" maxlength="24" required autocomplete="off">
+      <button class="primary">Přidat</button></form>
+    <div class="rlist" id="rlist"></div></div>
+</div></section>
 
 <section class="view" id="v-cal"><div class="cal">
   <div class="pv">
@@ -127,6 +158,7 @@ nav button.sel{color:var(--acc)}
 
 <nav>
   <button class="sel" data-v="race"><b>⏱</b>Závod</button>
+  <button data-v="res"><b>🏆</b>Výsledky</button>
   <button data-v="cal"><b>🎯</b>Kalibrace</button>
   <button data-v="set"><b>⚙</b>Nastavení</button>
 </nav>
@@ -153,6 +185,32 @@ $('lapchips').innerHTML=LAPS.map(n=>'<button data-n="'+n+'">'+(n||'∞')+'</butt
 $('lapchips').onclick=e=>{const b=e.target.closest('button');if(!b)return;post('/api/config?laps='+b.dataset.n);
   if(st)st.cfg.laps=+b.dataset.n;markLaps()};
 function markLaps(){if(st)document.querySelectorAll('#lapchips button').forEach(b=>b.classList.toggle('sel',+b.dataset.n==st.cfg.laps))}
+
+// ---- racers & results ----
+let R={racers:[],runs:[],current:-1,next:-1},rev=-1,sortBy='lap';
+function twice(b,fn){if(b.dataset.arm){fn();b.textContent=b.dataset.t;delete b.dataset.arm;return}
+  b.dataset.t=b.textContent;b.dataset.arm=1;b.textContent='Opravdu?';setTimeout(()=>{if(b.dataset.arm){b.textContent=b.dataset.t;delete b.dataset.arm}},3000)}
+async function addRacer(f){await post('/api/racers?add='+encodeURIComponent(f.n.value));f.reset();return false}
+async function loadRacers(){try{R=await (await fetch('/api/racers')).json();renderRacers()}catch(e){}}
+$('rchips').onclick=e=>{const b=e.target.closest('button');if(b)post('/api/racers?cur='+b.dataset.i)};
+$('rlist').onclick=e=>{const b=e.target.closest('button');if(b)twice(b,()=>post('/api/racers?del='+b.dataset.i))};
+$('sortby').onclick=e=>{const b=e.target.closest('button');if(!b)return;sortBy=b.dataset.s;
+  document.querySelectorAll('#sortby button').forEach(x=>x.classList.toggle('sel',x==b));renderRacers()};
+const f3=ms=>ms==null?'–':ms<60000?(ms/1000).toFixed(3).replace('.',','):fmt(ms);
+function renderRacers(){
+  $('rchips').innerHTML=R.racers.map((n,i)=>'<button data-i="'+i+'" class="'+(i==R.current?'sel':'')+'">'+esc(n)+'</button>').join('');
+  $('rlist').innerHTML=R.racers.map((n,i)=>'<span>'+esc(n)+'<button data-i="'+i+'" title="Smazat">✕</button></span>').join('');
+  const S=R.racers.map((n,i)=>({n,runs:0,laps:[],best:null,bestRun:null}));
+  for(const [r,laps] of R.runs){const x=S[r];if(!x)continue;x.runs++;x.laps.push(...laps);
+    const t=laps.reduce((a,b)=>a+b,0);if(x.bestRun==null||t<x.bestRun)x.bestRun=t;
+    for(const l of laps)if(x.best==null||l<x.best)x.best=l}
+  const key=sortBy=='lap'?'best':'bestRun';
+  const rows=S.filter(x=>x.runs).sort((a,b)=>a[key]-b[key]);
+  const top=rows.length?rows[0][key]:0;
+  $('lbempty').style.display=rows.length?'none':'';
+  $('lb').innerHTML=rows.length?'<tr><th>#</th><th>Jméno</th><th>Kolo s</th><th>Jízda s</th><th>Ø s</th><th>Jízd</th></tr>'+
+    rows.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(x.n)+'</td><td>'+f3(x.best)+'</td><td>'+f3(x.bestRun)+'</td><td>'+
+      f3(Math.round(x.laps.reduce((a,b)=>a+b,0)/x.laps.length))+'</td><td>'+x.runs+'</td></tr>').join(''):''}
 
 // [id, api key, name, hint, min, max, step, unit, offValue, scale (api = shown * scale)]
 const G=[['Čára',[
@@ -200,6 +258,11 @@ async function poll(){
     if(lastCross!==null&&s.crossings>lastCross)beep();lastCross=s.crossings;
     if(!cfgLoaded||Date.now()-editing>2000){for(const c of C){$(c[0]).value=s.cfg[c[1]]/(c[9]||1);show(c)}cfgLoaded=true}
     markLaps();
+    if(s.rev!==rev){rev=s.rev;loadRacers()}
+    $('racer').innerHTML=s.racer?esc(s.racer)+'<small>právě jede</small>':(R.racers.length?'<small>Vyber, kdo jede</small>':'');
+    const nx=R.racers[R.next];
+    $('nextb').style.display=(s.state=='finished'||(s.cfg.laps==0&&s.laps.length))&&R.racers.length>1&&nx!==undefined?'inline-block':'none';
+    if(nx!==undefined)$('nextb').textContent='Další: '+nx+' ▶';
     const lbl={armed:'Připraveno – čeká na průjezd',running:'Jede!',finished:'Cíl'};
     $('status').textContent=lbl[s.state]+(s.cfg.laps!=1?' · kolo '+(s.laps.length+(s.state=='running'?1:0))+(s.cfg.laps?'/'+s.cfg.laps:''):'');
     $('status').className=s.state;

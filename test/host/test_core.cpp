@@ -4,6 +4,7 @@
 #include <cstring>
 #include "../../lib/racetrap/src/detector.h"
 #include "../../lib/racetrap/src/lap_timer.h"
+#include "../../lib/racetrap/src/standings.h"
 
 static const int W = 160, H = 120;
 
@@ -90,5 +91,21 @@ int main() {
   // unlimited laps
   { LapTimer lt; lt.targetLaps = 0; for (int i = 0; i < 4; i++) lt.onCross(i * 5000000LL);
     assert(lt.state() == LapTimer::RUNNING && lt.laps().size() == 3 && lt.laps()[2] == 5000); }
+  // standings: add, record, leader, rotate, remove, persistence
+  { Standings s;
+    assert(s.add("  Luboš ") && s.racers[0] == "Luboš" && s.current == 0);
+    assert(s.add("Ema;1") && s.racers[1] == "Ema 1");
+    assert(!s.add("   "));
+    assert(s.record({5000, 4800}));
+    s.select(s.next()); assert(s.current == 1);
+    assert(s.record({4700}));
+    assert(s.leader() == 1);
+    assert(s.runs[0].total() == 9800);
+    Standings t; t.load(s.racersStr(), s.runsStr(), s.current);
+    assert(t.racers == s.racers && t.runs.size() == 2 && t.runs[0].laps[1] == 4800 && t.current == 1);
+    s.remove(0);
+    assert(s.racers.size() == 1 && s.runs.size() == 1 && s.runs[0].racer == 0 && s.current == 0);
+    s.remove(0); assert(s.current == -1 && s.runs.empty());
+    assert(!s.record({1000})); }
   puts("all tests passed");
 }

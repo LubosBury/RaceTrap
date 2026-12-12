@@ -9,7 +9,9 @@ struct RaceSnapshot {
   const char* state;  // "armed" | "running" | "finished"
   std::vector<uint32_t> laps;
   uint32_t elapsedMs;
-  uint32_t crossings;
+  uint32_t crossings;  // changes on every crossing, reset or racers change
+  String racer;        // who is driving now ("" = nobody)
+  String leader;       // fastest lap overall ("" = no runs)
 };
 RaceSnapshot getRaceSnapshot();
 void resetRace();

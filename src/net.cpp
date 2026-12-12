@@ -129,6 +129,8 @@ void announce() {
   pubDiscovery("sensor", "total", "\"name\":\"Celkový čas\"," + st +
                ",\"val_tpl\":\"{{ value_json.total }}\",\"unit_of_meas\":\"s\",\"dev_cla\":\"duration\",\"sug_dsp_prc\":3");
   pubDiscovery("sensor", "laps", "\"name\":\"Počet kol\"," + st + ",\"val_tpl\":\"{{ value_json.laps }}\",\"ic\":\"mdi:counter\"");
+  pubDiscovery("sensor", "racer", "\"name\":\"Závodník\"," + st + ",\"val_tpl\":\"{{ value_json.racer }}\",\"ic\":\"mdi:account\"");
+  pubDiscovery("sensor", "leader", "\"name\":\"Vede\"," + st + ",\"val_tpl\":\"{{ value_json.leader }}\",\"ic\":\"mdi:trophy\"");
   pubDiscovery("button", "reset", "\"name\":\"Nový závod\",\"cmd_t\":\"" + base + "/cmd\",\"pl_prs\":\"reset\",\"ic\":\"mdi:restart\"");
 }
 
@@ -147,7 +149,8 @@ void publishState(const RaceSnapshot& r) {
   const uint32_t last = r.laps.empty() ? 0 : r.laps.back();
   auto sec = [](uint32_t ms) { return ms ? String(ms / 1000.0, 3) : String("null"); };
   String j = String("{\"state\":\"") + r.state + "\",\"laps\":" + r.laps.size() + ",\"last\":" + sec(last) +
-             ",\"best\":" + sec(best) + ",\"total\":" + sec(r.state[0] == 'a' ? 0 : r.elapsedMs) + "}";
+             ",\"best\":" + sec(best) + ",\"total\":" + sec(r.state[0] == 'a' ? 0 : r.elapsedMs) + ",\"racer\":\"" + jsonEsc(r.racer) +
+             "\",\"leader\":\"" + jsonEsc(r.leader) + "\"}";
   mqtt.publish((base + "/state").c_str(), j.c_str(), true);
 }
 
