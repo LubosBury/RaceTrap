@@ -8,7 +8,14 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # This repo uses SHA-256 object format; actions/checkout initialises a
+      # SHA-1 repo and can't fetch it, so check out manually by ref.
+      - name: Checkout
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}"
+          git fetch -q --depth 1 origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
       - name: Host unit tests (detector + lap timer)
         run: ./test/host/run.sh
       - uses: actions/setup-python@v5
