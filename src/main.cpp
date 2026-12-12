@@ -217,7 +217,7 @@ void setup() {
   Serial.begin(115200);
   delay(500);
   Serial.printf("\nRaceTrap on %s rev %d, %d cores, flash %u MB, PSRAM %u KB\n", ESP.getChipModel(),
-                ESP.getChipRevision(), ESP.getChipCores(), ESP.getFlashChipSize() >> 20, ESP.getPsramSize() >> 10);
+                ESP.getChipRevision(), ESP.getChipCores(), (unsigned)(ESP.getFlashChipSize() >> 20), (unsigned)(ESP.getPsramSize() >> 10));
   lock = xSemaphoreCreateMutex();
   loadConfig();
   if (!initCamera()) {

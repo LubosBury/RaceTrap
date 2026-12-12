@@ -80,7 +80,7 @@ void improvBegin(const char* name) {
   caps->setValue(&c, 1);
   uint8_t e = ERR_NONE;
   chError->setValue(&e, 1);
-  svc->start();
+  srv->start();
 
   NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
   adv->addServiceUUID(SVC);
