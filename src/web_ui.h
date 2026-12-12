@@ -38,6 +38,9 @@ h3{margin:22px 0 4px;font-size:17px}
 input[type=range]{flex:1;height:48px;margin:0;accent-color:#6af}
 input[type=range]::-webkit-slider-thumb{width:32px;height:32px}
 input[type=range]::-moz-range-thumb{width:32px;height:32px}
+.frm{display:flex;flex-direction:column;gap:10px}
+.frm input{font-size:18px;padding:12px;border-radius:8px;border:1px solid #444;background:#1b1b1b;color:#eee;min-height:24px}
+code{background:#333;padding:1px 4px;border-radius:4px}
 small{color:#888}
 </style></head><body><main>
 <h1>🏁 RaceTrap</h1>
@@ -56,6 +59,28 @@ small{color:#888}
 <div id="act"><div id="actbar"></div><div id="actth"></div></div>
 <p><small id="info"></small></p>
 <div id="ctls"></div>
+</details>
+<details id="net"><summary>Wi-Fi, Home Assistant a aktualizace</summary>
+<p class="hint" id="netst" style="color:#aaa"></p>
+<h3>Domácí Wi-Fi</h3>
+<p class="hint" style="color:#999">Jen 2,4 GHz. Po uložení se kamera restartuje a připojí. Když se nepřipojí, zase naskočí Wi-Fi <b>RaceTrap</b>. Jde to i z Home Assistantu: kamera bez sítě se v HA ukáže jako nové zařízení „Improv via BLE“.</p>
+<form class="frm" onsubmit="return sendForm(this,'/api/wifi','Ukládám, kamera se restartuje…')">
+<input name="ssid" placeholder="Název sítě (SSID)" required autocomplete="off">
+<input name="pass" type="password" placeholder="Heslo">
+<button class="primary">Uložit a připojit</button></form>
+<h3>Home Assistant (MQTT)</h3>
+<p class="hint" style="color:#999">Adresa MQTT brokeru (třeba IP Home Assistantu s doplňkem Mosquitto). Entity se v HA objeví samy: stav, poslední a nejlepší kolo, celkový čas, počet kol a tlačítko Nový závod.</p>
+<form class="frm" onsubmit="return sendForm(this,'/api/mqtt','Uloženo')">
+<input name="host" id="mhost" placeholder="Broker, např. 192.168.1.10">
+<input name="port" id="mport" type="number" placeholder="Port (1883)">
+<input name="user" id="muser" placeholder="Uživatel" autocomplete="off">
+<input name="pass" type="password" placeholder="Heslo (prázdné = beze změny)">
+<button class="primary">Uložit</button></form>
+<h3>Aktualizace firmwaru</h3>
+<p class="hint" style="color:#999">Vyber soubor <code>firmware.bin</code> (z <code>.pio/build/esp32s3cam/</code>). Nahrání trvá asi půl minuty, pak se kamera restartuje.</p>
+<form class="frm" onsubmit="return upload(this)"><input type="file" name="fw" accept=".bin" required>
+<button class="primary">Nahrát</button></form>
+<p class="hint" id="fwmsg"></p>
 </details>
 </main>
 <script>
@@ -134,6 +159,18 @@ function tick(){if(st){const live=st.state=='running'?st.elapsed+(performance.no
 
 const camImg=$('cam');camImg.onload=()=>setTimeout(cam,300);camImg.onerror=()=>setTimeout(cam,1000);
 function cam(){if($('cal').open)camImg.src='/snapshot.jpg?'+Date.now();else setTimeout(cam,500)}
+
+async function sendForm(f,url,msg){const b=new URLSearchParams(new FormData(f));
+  if(!b.get('pass'))b.delete('pass');
+  const r=await fetch(url,{method:'POST',body:b});$('netst').textContent=r.ok?msg:'Chyba: '+await r.text();netInfo();return false}
+async function upload(f){const m=$('fwmsg');m.textContent='Nahrávám…';
+  try{const r=await fetch('/update',{method:'POST',body:new FormData(f)});m.textContent=await r.text()}catch(e){m.textContent='Spojení přerušeno (kamera se asi restartuje)'}
+  return false}
+async function netInfo(){try{const n=await (await fetch('/api/net')).json();
+  $('netst').textContent='Firmware '+n.fw+' · '+(n.sta?'Wi-Fi „'+n.ssid+'“ ('+n.ip+', signál '+n.rssi+' dBm)':'domácí Wi-Fi nepřipojená')+
+   (n.ap?' · běží záložní Wi-Fi RaceTrap':'')+' · MQTT: '+(n.mqtt.host?(n.mqtt.connected?'připojeno':'nepřipojeno'):'nenastaveno');
+  if(!$('mhost').value){$('mhost').value=n.mqtt.host;$('mport').value=n.mqtt.port;$('muser').value=n.mqtt.user}}catch(e){}}
+$('net').ontoggle=()=>{if($('net').open)netInfo()};
 
 poll();tick();cam();
 </script></body></html>)HTML";
