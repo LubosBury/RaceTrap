@@ -1,0 +1,43 @@
+# RaceTrap 🏁
+
+Start/cílová časomíra pro RC autíčka na **ESP32-CAM (AI-Thinker, OV2640)**.
+Kamera hlídá pomyslnou čáru. První průjezd spustí čas, další průjezd ho zastaví (nebo uzavře kolo).
+
+## Jak to funguje
+
+- **Detekce:** kamera běží v nízkém rozlišení (160×120, grayscale) kvůli max. FPS.
+  Zpracovává se jen úzký svislý pruh obrazu = „čára“. Pruh se porovnává s pozadím
+  (pomalu se adaptuje na změny světla). Když se změní dost pixelů, je to průjezd.
+- **Ochrana proti dvojitému triggeru:** po průjezdu musí auto čáru opustit a uběhnout
+  cooldown (výchozí 500 ms), než se čára znovu „nabije“.
+- **Časomíra:** 1. průjezd = start, každý další = kolo. Po dosažení nastaveného počtu kol
+  se stopne (výchozí 1 kolo = klasický start → stop).
+- **Web UI:** přímo z ESP32 na `http://racetrap.local` (nebo IP ze sériové linky):
+  živé stopky, historie kol, nejlepší kolo, pípnutí při průjezdu, kalibrace čáry s náhledem.
+
+## Přesnost (upřímně)
+
+Kamera dá cca 25–50 fps → rozlišení **±20–40 ms**. Na domácí závody stačí.
+Pro setiny sekundy je lepší levná IR závora na GPIO (možné rozšíření).
+
+## Zprovoznění
+
+1. Nainstaluj [PlatformIO](https://platformio.org/) (VS Code extension nebo `pip install platformio`).
+2. `cp include/secrets.example.h include/secrets.h` a vyplň Wi-Fi.
+   Bez toho ESP32 vytvoří vlastní AP **RaceTrap** (heslo `racetrap123`), UI pak na `http://192.168.4.1`.
+3. Připoj ESP32-CAM přes USB-TTL (GPIO0 na GND při flashování) a `pio run -t upload`.
+4. `pio device monitor` ukáže IP adresu.
+
+## Kalibrace
+
+1. Kameru dej z boku trati, kolmo na směr jízdy.
+2. V UI klikni do náhledu na místo, kde má být čára.
+3. Nech projet auto a sleduj sloupec „aktivita“: má při průjezdu výrazně přeskočit práh, v klidu být u nuly.
+4. Ladí se citlivost pixelu, % plochy a cooldown.
+
+## Plán
+
+- [x] Scaffold (PlatformIO, Arduino, esp32-camera)
+- [ ] Detekce čáry + časomíra + web UI
+- [ ] MQTT + Home Assistant auto-discovery
+- [ ] (volitelně) IR závora pro vyšší přesnost
