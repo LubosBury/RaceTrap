@@ -37,6 +37,7 @@ String base;                       // racetrap/<devId>
 bool apOn = false;
 uint32_t staLostAt = 0, mqttRetryAt = 0, lastPubCheck = 0;
 uint32_t pubCrossings = UINT32_MAX;
+int mqttRc = 0;  // last PubSubClient state, shown in the UI
 String pubState;
 
 String jsonEsc(const String& s) {
@@ -159,10 +160,12 @@ void mqttLoop() {
     const String cid = "racetrap-" + devId;
     if (!mqtt.connect(cid.c_str(), mUser.isEmpty() ? nullptr : mUser.c_str(), mPass.isEmpty() ? nullptr : mPass.c_str(),
                       (base + "/status").c_str(), 0, true, "offline")) {
-      Serial.printf("MQTT: connect to %s:%u failed (%d)\n", mHost.c_str(), mPort, mqtt.state());
+      mqttRc = mqtt.state();
+      Serial.printf("MQTT: connect to %s:%u failed (%d)\n", mHost.c_str(), mPort, mqttRc);
       return;
     }
     Serial.println("MQTT: connected");
+    mqttRc = 0;
     mqtt.publish((base + "/status").c_str(), "online", true);
     mqtt.subscribe((base + "/cmd").c_str());
     announce();
@@ -192,7 +195,8 @@ void handleWifi() {
 void handleMqtt() {
   prefs.begin("net", false);
   prefs.putString("mhost", web->arg("host"));
-  prefs.putUShort("mport", web->hasArg("port") ? web->arg("port").toInt() : 1883);
+  const long port = web->arg("port").toInt();
+  prefs.putUShort("mport", port > 0 && port < 65536 ? port : 1883);
   prefs.putString("muser", web->arg("user"));
   if (web->hasArg("pass")) prefs.putString("mpass", web->arg("pass"));  // empty field keeps the old one
   prefs.end();
@@ -227,7 +231,7 @@ String netStatusJson() {
   j += ",\"ip\":\"" + WiFi.localIP().toString() + "\",\"rssi\":" + String(WiFi.RSSI());
   j += ",\"ap\":" + String(apOn ? "true" : "false");
   j += ",\"mqtt\":{\"host\":\"" + jsonEsc(mHost) + "\",\"port\":" + mPort + ",\"user\":\"" + jsonEsc(mUser) +
-       "\",\"connected\":" + (mqtt.connected() ? "true" : "false") + "}}";
+       "\",\"connected\":" + (mqtt.connected() ? "true" : "false") + ",\"rc\":" + mqttRc + "}}";
   return j;
 }
 

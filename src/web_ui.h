@@ -166,11 +166,13 @@ async function sendForm(f,url,msg){const b=new URLSearchParams(new FormData(f));
 async function upload(f){const m=$('fwmsg');m.textContent='Nahrávám…';
   try{const r=await fetch('/update',{method:'POST',body:new FormData(f)});m.textContent=await r.text()}catch(e){m.textContent='Spojení přerušeno (kamera se asi restartuje)'}
   return false}
+const MQ={'-4':'broker neodpovídá (timeout)','-3':'spojení spadlo','-2':'broker nedostupný (IP/port/firewall, běží Mosquitto?)','-1':'odpojeno',
+ 1:'nepodporovaná verze MQTT',2:'odmítnuté ID klienta',3:'broker nedostupný',4:'špatné jméno nebo heslo',5:'nepovolený přístup (jméno/heslo)'};
 async function netInfo(){try{const n=await (await fetch('/api/net')).json();
   $('netst').textContent='Firmware '+n.fw+' · '+(n.sta?'Wi-Fi „'+n.ssid+'“ ('+n.ip+', signál '+n.rssi+' dBm)':'domácí Wi-Fi nepřipojená')+
-   (n.ap?' · běží záložní Wi-Fi RaceTrap':'')+' · MQTT: '+(n.mqtt.host?(n.mqtt.connected?'připojeno':'nepřipojeno'):'nenastaveno');
+   (n.ap?' · běží záložní Wi-Fi RaceTrap':'')+' · MQTT: '+(n.mqtt.host?(n.mqtt.connected?'připojeno':'nepřipojeno'+(MQ[n.mqtt.rc]?' – '+MQ[n.mqtt.rc]:'')+(n.mqtt.rc?' (kód '+n.mqtt.rc+')':'')):'nenastaveno');
   if(!$('mhost').value){$('mhost').value=n.mqtt.host;$('mport').value=n.mqtt.port;$('muser').value=n.mqtt.user}}catch(e){}}
-$('net').ontoggle=()=>{if($('net').open)netInfo()};
+$('net').ontoggle=()=>{if($('net').open)netInfo()};setInterval(()=>{if($('net').open)netInfo()},3000);
 
 poll();tick();cam();
 </script></body></html>)HTML";
