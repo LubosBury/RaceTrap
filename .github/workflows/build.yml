@@ -27,4 +27,4 @@ jobs:
           key: pio-${{ hashFiles('platformio.ini') }}
       - run: pip install platformio
       - name: Build firmware
-        run: pio run -e esp32cam
+        run: pio run -e esp32s3cam -e esp32cam

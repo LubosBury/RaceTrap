@@ -1,4 +1,4 @@
-// RaceTrap – RC lap timer on ESP32-CAM (AI-Thinker)
+// RaceTrap – RC lap timer on an ESP32 camera board (see camera_pins.h)
 #include <Arduino.h>
 #include <ESPmDNS.h>
 #include <Preferences.h>
@@ -16,23 +16,7 @@
 #include "secrets.h"
 #endif
 
-// --- AI-Thinker ESP32-CAM pinout ---
-#define PWDN_GPIO_NUM 32
-#define RESET_GPIO_NUM -1
-#define XCLK_GPIO_NUM 0
-#define SIOD_GPIO_NUM 26
-#define SIOC_GPIO_NUM 27
-#define Y9_GPIO_NUM 35
-#define Y8_GPIO_NUM 34
-#define Y7_GPIO_NUM 39
-#define Y6_GPIO_NUM 36
-#define Y5_GPIO_NUM 21
-#define Y4_GPIO_NUM 19
-#define Y3_GPIO_NUM 18
-#define Y2_GPIO_NUM 5
-#define VSYNC_GPIO_NUM 25
-#define HREF_GPIO_NUM 23
-#define PCLK_GPIO_NUM 22
+#include "camera_pins.h"
 
 static const int FW = 160, FH = 120;  // QQVGA
 
@@ -84,9 +68,15 @@ static bool initCamera() {
   c.pixel_format = PIXFORMAT_GRAYSCALE;
   c.frame_size = FRAMESIZE_QQVGA;
   c.fb_count = 2;
-  c.fb_location = CAMERA_FB_IN_PSRAM;
+  c.fb_location = psramFound() ? CAMERA_FB_IN_PSRAM : CAMERA_FB_IN_DRAM;  // QQVGA gray fits DRAM
   c.grab_mode = CAMERA_GRAB_LATEST;  // always process the freshest frame
-  if (esp_camera_init(&c) != ESP_OK) return false;
+  esp_err_t err = esp_camera_init(&c);
+  if (err != ESP_OK) {
+    Serial.printf("esp_camera_init failed: 0x%x\n", err);
+    return false;
+  }
+  sensor_t* s = esp_camera_sensor_get();
+  Serial.printf("Camera sensor PID 0x%02x (OV2640=0x26, OV3660=0x36, OV5640=0x56)\n", s->id.PID);
   // Auto exposure stays on; the detector's background adapts to slow changes.
   return true;
 }
@@ -214,10 +204,13 @@ static void initWifi() {
 
 void setup() {
   Serial.begin(115200);
+  delay(500);
+  Serial.printf("\nRaceTrap on %s rev %d, %d cores, flash %u MB, PSRAM %u KB\n", ESP.getChipModel(),
+                ESP.getChipRevision(), ESP.getChipCores(), ESP.getFlashChipSize() >> 20, ESP.getPsramSize() >> 10);
   lock = xSemaphoreCreateMutex();
   loadConfig();
   if (!initCamera()) {
-    Serial.println("Camera init failed – check ribbon cable / board type. Rebooting.");
+    Serial.println("Camera init failed – check ribbon cable / board env in platformio.ini. Rebooting.");
     delay(3000);
     ESP.restart();
   }

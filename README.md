@@ -1,6 +1,7 @@
 # RaceTrap 🏁
 
-Start/cílová časomíra pro RC autíčka na **ESP32-CAM (AI-Thinker, OV2640)**.
+Start/cílová časomíra pro RC autíčka na ESP32 s kamerou.
+Podporované desky: **ESP32-S3-WROOM CAM** (Freenove styl, 2× USB-C, výchozí) a **AI-Thinker ESP32-CAM**.
 Kamera hlídá pomyslnou čáru. První průjezd spustí čas, další průjezd ho zastaví (nebo uzavře kolo).
 
 ## Jak to funguje
@@ -25,8 +26,10 @@ Pro setiny sekundy je lepší levná IR závora na GPIO (možné rozšíření).
 1. Nainstaluj [PlatformIO](https://platformio.org/) (VS Code extension nebo `pip install platformio`).
 2. `cp include/secrets.example.h include/secrets.h` a vyplň Wi-Fi.
    Bez toho ESP32 vytvoří vlastní AP **RaceTrap** (heslo `racetrap123`), UI pak na `http://192.168.4.1`.
-3. Připoj ESP32-CAM přes USB-TTL (GPIO0 na GND při flashování) a `pio run -t upload`.
-4. `pio device monitor` ukáže IP adresu.
+3. Flash:
+   - **ESP32-S3 CAM:** USB-C kabel do portu **USB-UART**, `pio run -t upload` (env `esp32s3cam` je výchozí).
+   - **AI-Thinker:** USB-TTL převodník, GPIO0 na GND při flashování, `pio run -e esp32cam -t upload`.
+4. `pio device monitor` ukáže čip, PSRAM, typ kamery (PID) a IP adresu.
 
 ## Kalibrace
 
