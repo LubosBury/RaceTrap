@@ -1,20 +1,16 @@
 // RaceTrap – RC lap timer on an ESP32 camera board (see camera_pins.h)
 #include <Arduino.h>
-#include <ESPmDNS.h>
 #include <Preferences.h>
 #include <WebServer.h>
-#include <WiFi.h>
 #include <esp_camera.h>
 #include <esp_timer.h>
 #include <img_converters.h>
 
 #include "detector.h"
 #include "lap_timer.h"
+#include "net.h"
 #include "web_ui.h"
 
-#if __has_include("secrets.h")
-#include "secrets.h"
-#endif
 
 #include "camera_pins.h"
 
@@ -29,6 +25,7 @@ static SemaphoreHandle_t lock;
 static uint8_t preview[FW * FH];  // last frame copy for /snapshot.jpg
 static float fps = 0;
 static uint32_t crossings = 0;    // lets the UI beep on every crossing
+static uint32_t resets = 0;       // lets MQTT notice a reset
 
 // ---------- config persistence ----------
 static void loadConfig() {
@@ -154,9 +151,7 @@ static void handleState() {
 }
 
 static void handleReset() {
-  xSemaphoreTake(lock, portMAX_DELAY);
-  timer.reset();
-  xSemaphoreGive(lock);
+  resetRace();
   server.send(204);
 }
 
@@ -199,24 +194,23 @@ static void handleSnapshot() {
   free(jpg);
 }
 
-static void initWifi() {
-  WiFi.setSleep(false);  // lower latency for the UI
-#ifdef WIFI_SSID
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
-  Serial.print("Wi-Fi");
-  for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) { delay(250); Serial.print('.'); }
-  Serial.println();
-  if (WiFi.status() == WL_CONNECTED) {
-    Serial.printf("UI: http://%s  (http://racetrap.local)\n", WiFi.localIP().toString().c_str());
-    MDNS.begin("racetrap");
-    return;
-  }
-  Serial.println("Wi-Fi failed, falling back to AP mode");
-#endif
-  WiFi.mode(WIFI_AP);
-  WiFi.softAP("RaceTrap", "racetrap123");
-  Serial.printf("AP 'RaceTrap' / racetrap123, UI: http://%s\n", WiFi.softAPIP().toString().c_str());
+RaceSnapshot getRaceSnapshot() {
+  RaceSnapshot r;
+  static const char* names[] = {"armed", "running", "finished"};
+  xSemaphoreTake(lock, portMAX_DELAY);
+  r.state = names[timer.state()];
+  r.laps = timer.laps();
+  r.elapsedMs = timer.elapsedMs(esp_timer_get_time());
+  r.crossings = crossings + resets;
+  xSemaphoreGive(lock);
+  return r;
+}
+
+void resetRace() {
+  xSemaphoreTake(lock, portMAX_DELAY);
+  timer.reset();
+  resets++;
+  xSemaphoreGive(lock);
 }
 
 void setup() {
@@ -231,7 +225,7 @@ void setup() {
     delay(3000);
     ESP.restart();
   }
-  initWifi();
+  netBegin(server);
 
   server.on("/", [] { server.send_P(200, "text/html", INDEX_HTML); });
   server.on("/api/state", HTTP_GET, handleState);
@@ -246,5 +240,6 @@ void setup() {
 
 void loop() {
   server.handleClient();
+  netLoop();
   delay(1);
 }
