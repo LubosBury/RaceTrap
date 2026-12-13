@@ -66,6 +66,10 @@ Přesnost jednoho průjezdu je ±1 snímek (~30 ms). U kola 3–7 s to je pod 1 
    - zapni **Max. velikost objektu** (noha/člověk zakryje víc čáry než auto),
    - zapni **Max. doba na čáře** (auto projede rychle, člověk pomalu; zkus 300–500 ms).
    S filtry se průjezd potvrdí až po opuštění čáry, ale čas se počítá od vjezdu, takže přesnost se nemění.
+5. Záložka **Log** v Kalibraci ukazuje posledních 16 průjezdů: verdikt (započítáno / moc velké / moc dlouho /
+   slabé / během pauzy / zůstalo stát), zakrytí čáry, dobu na čáře, výšku objektu ve snímku a snímek
+   z okamžiku největšího zakrytí. U každého je návod, co upravit. Zapisují se i „skoro průjezdy“
+   (aktivita nad polovinou prahu), takže je vidět i to, co detekce nechytla.
 
 ## Plán
 

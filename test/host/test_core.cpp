@@ -81,6 +81,36 @@ int main() {
     for (int i = 0; i < 200; i++) { n += d.process(img, W, H, t); t += 33; }
     assert(n == 1 && !d.occupied()); }
 
+  // --- pass log ---
+  auto logPass = [&](LineDetector& d, uint32_t& t, int y0, int y1, int bw, int step, PassEvent& out) {
+    int events = 0;
+    for (int x = -bw; x < W; x += step) { blob(img, x, y0, y1, bw); d.process(img, W, H, t);
+      if (d.eventDone) { events++; out = d.lastEvent; } t += 33; }
+    blob(img, -1, 0, 0, 0);
+    for (int i = 0; i < 5; i++) { d.process(img, W, H, t); if (d.eventDone) { events++; out = d.lastEvent; } t += 33; }
+    return events;
+  };
+  { LineDetector d; d.cfg.maxPct = 60; d.cfg.maxMs = 400; uint32_t t = 0; blob(img, -1, 0, 0, 0); d.process(img, W, H, t);
+    PassEvent e;
+    // car: accepted, low on the frame
+    assert(logPass(d, t, 80, 110, 20, 6, e) == 1 && e.result == PassEvent::OK);
+    assert(e.peakPct >= 20 && e.topPct >= 65 && e.topPct <= 68 && e.botPct >= 90 && e.botPct <= 92 && e.durMs < 400);
+    // person: tall -> too big, extent covers the whole frame
+    t += 3000; assert(logPass(d, t, 0, 120, 30, 6, e) == 1 && e.result == PassEvent::TOO_BIG);
+    assert(e.peakPct == 100 && e.topPct == 0 && e.botPct == 100);
+    // slow car -> too long
+    t += 3000; assert(logPass(d, t, 80, 110, 20, 1, e) == 1 && e.result == PassEvent::TOO_LONG && e.durMs > 400);
+    // tiny object: 14 % of the strip (half of 20 % threshold < 14 < 20) -> weak, not counted
+    t += 3000; assert(logPass(d, t, 100, 117, 20, 6, e) == 1 && e.result == PassEvent::WEAK && e.peakPct < 20);
+    // second car right after the first one -> cooldown
+    t += 3000; assert(logPass(d, t, 80, 110, 20, 6, e) == 1 && e.result == PassEvent::OK);
+    assert(logPass(d, t, 80, 110, 20, 6, e) == 1 && e.result == PassEvent::COOLDOWN); }
+  // object left on the line -> stuck
+  { LineDetector d; uint32_t t = 0; blob(img, -1, 0, 0, 0); d.process(img, W, H, t);
+    blob(img, 70, 80, 110, 30); bool done = false; PassEvent e;
+    for (int i = 0; i < 200; i++) { d.process(img, W, H, t); if (d.eventDone) { done = true; e = d.lastEvent; } t += 33; }
+    assert(done && e.result == PassEvent::STUCK); }
+
   // lap timer: start/stop with 1 lap
   { LapTimer lt; lt.onCross(1000000); assert(lt.state() == LapTimer::RUNNING);
     assert(lt.elapsedMs(2500000) == 1500);

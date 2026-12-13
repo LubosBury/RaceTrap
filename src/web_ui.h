@@ -17,7 +17,7 @@ h1{margin:0;font-size:18px}
 #conn{font-size:13px;color:var(--mut)}
 .view{display:none;max-width:1100px;margin:auto;padding:0 16px 16px}
 .view.on{display:block}
-button{font:inherit;font-size:17px;min-height:48px;padding:0 18px;border:0;border-radius:10px;background:var(--card2);color:#eee;cursor:pointer}
+button{touch-action:manipulation;font:inherit;font-size:17px;min-height:48px;padding:0 18px;border:0;border-radius:10px;background:var(--card2);color:#eee;cursor:pointer}
 button.primary{background:var(--bad);color:#fff;font-weight:600}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center}
 #clock{font:700 clamp(56px,17vw,150px)/1 ui-monospace,monospace;text-align:center;margin:12px 0 6px;font-variant-numeric:tabular-nums}
@@ -55,6 +55,15 @@ tr.best td{color:var(--ok);font-weight:700}
 .in button{width:44px;min-height:44px;padding:0;font-size:24px;flex:none}
 input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--acc)}
 .tip{color:var(--mut);font-size:14px;line-height:1.4;margin:4px 0 8px}
+.ev{display:flex;gap:10px;background:var(--card);border-radius:10px;padding:8px;margin-bottom:8px;border-left:4px solid var(--mut)}
+.ev.ok{border-color:var(--ok)}.ev.no{border-color:var(--bad)}.ev.wk{border-color:#fc3}
+.th{position:relative;flex:none;width:96px;aspect-ratio:4/3;background:#000;border-radius:6px;overflow:hidden;cursor:zoom-in}
+.ev.big{flex-direction:column}.ev.big .th{width:100%;cursor:zoom-out}
+.th img{width:100%;height:100%;display:block;image-rendering:pixelated}
+.th i{position:absolute;border:2px solid #f33;box-sizing:border-box}
+.ev b{display:block;font-size:15px}.ev small{display:block;color:var(--mut);font-size:13px;line-height:1.35;margin-top:2px}
+.ev .fix{color:#ddd}
+#lastev{font-size:14px;margin-top:6px;min-height:1.3em}
 @media (min-width:820px){
  .cal{grid-template-columns:1.15fr 1fr;align-items:start}
  .pv{top:8px}
@@ -84,6 +93,7 @@ code{background:#333;padding:1px 4px;border-radius:4px}
 .seg button{flex:1;font-size:15px}
 .seg button.sel{background:var(--acc);color:#000;font-weight:700}
 .danger{background:#3a1d1d;color:#f99}
+#toast{display:none;position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:9;background:var(--bad);color:#fff;padding:12px 14px;border-radius:10px;font-size:15px;text-align:center}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#181818;border-top:1px solid #2a2a2a;padding-bottom:env(safe-area-inset-bottom);z-index:5}
 nav button{flex:1;border-radius:0;background:none;min-height:60px;font-size:13px;color:var(--mut);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 nav button b{font-size:22px;font-weight:400}
@@ -111,8 +121,8 @@ nav button.sel{color:var(--acc)}
     <div class="seg" id="sortby"><button data-s="lap" class="sel">Nejlepší kolo</button><button data-s="run">Nejlepší jízda</button></div>
     <table class="lb" id="lb"></table>
     <div class="tip" id="lbempty">Zatím žádná jízda. Přidej závodníky, vyber, kdo jede, a jeď. Dokončená jízda se uloží sama.</div>
-    <div class="row" style="margin-top:12px"><button onclick="post('/api/racers?undo=1')">Smazat poslední jízdu</button>
-      <button class="danger" onclick="twice(this,()=>post('/api/racers?clear=1'))">Vymazat výsledky</button></div></div>
+    <div class="row" style="margin-top:12px"><button onclick="post('/api/racers?undo=1').then(loadRacers)">Smazat poslední jízdu</button>
+      <button class="danger" onclick="if(confirm('Opravdu vymazat všechny výsledky?'))post('/api/racers?clear=1').then(loadRacers)">Vymazat výsledky</button></div></div>
   <div class="card"><h3>Závodníci</h3>
     <div class="tip">Jezdí se postupně jedním autem. Před jízdou vyber na záložce Závod, kdo jede. Po dojetí tlačítko „Další“ předá auto dalšímu.</div>
     <form class="frm" onsubmit="event.preventDefault();addRacer(this)"><input name="n" placeholder="Jméno závodníka" maxlength="24" required autocomplete="off">
@@ -126,6 +136,7 @@ nav button.sel{color:var(--acc)}
     <div class="actrow"><b>Aktivita na čáře</b><span id="actv"></span></div>
     <div id="act"><div id="actbar"></div><div id="actth"></div></div>
     <div id="info"></div>
+    <div id="lastev"></div>
   </div>
   <div>
     <p class="tip">Ťukni do náhledu, kam má vést čára. Při průjezdu auta musí aktivita přeskočit červenou značku, v klidu má být u nuly. U každého nastavení najdeš vysvětlení pod <b>?</b>.</p>
@@ -156,6 +167,7 @@ nav button.sel{color:var(--acc)}
       <button class="primary">Nahrát</button><div class="msg" id="fwmsg"></div></form></div>
 </div></section>
 
+<div id="toast"></div>
 <nav>
   <button class="sel" data-v="race"><b>⏱</b>Závod</button>
   <button data-v="res"><b>🏆</b>Výsledky</button>
@@ -167,7 +179,10 @@ const $=id=>document.getElementById(id);
 const fmt=ms=>{const m=Math.floor(ms/60000),s=Math.floor(ms/1000)%60,r=ms%1000;
   return m+':'+String(s).padStart(2,'0')+'.'+String(r).padStart(3,'0')};
 let st=null,rxAt=0,lastCross=null,sound=true,cfgLoaded=false,editing=0,actx,view='race',grp=0;
-const post=(u,b)=>fetch(u,{method:'POST',body:b});
+// Every action goes through here: a failed request shows a toast instead of silently doing nothing.
+function toast(t){const d=$('toast');d.textContent=t;d.style.display='block';clearTimeout(d.t);d.t=setTimeout(()=>d.style.display='none',4000)}
+const post=(u,b)=>fetch(u,{method:'POST',body:b}).then(r=>{if(!r.ok)throw 0;return r})
+  .catch(()=>{toast('Kamera neodpověděla, akce se neprovedla. Zkus to znovu.');return null});
 const esc=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 
 function beep(){if(!sound)return;actx=actx||new AudioContext();
@@ -188,12 +203,11 @@ function markLaps(){if(st)document.querySelectorAll('#lapchips button').forEach(
 
 // ---- racers & results ----
 let R={racers:[],runs:[],current:-1,next:-1},rev=-1,sortBy='lap';
-function twice(b,fn){if(b.dataset.arm){fn();b.textContent=b.dataset.t;delete b.dataset.arm;return}
-  b.dataset.t=b.textContent;b.dataset.arm=1;b.textContent='Opravdu?';setTimeout(()=>{if(b.dataset.arm){b.textContent=b.dataset.t;delete b.dataset.arm}},3000)}
-async function addRacer(f){await post('/api/racers?add='+encodeURIComponent(f.n.value));f.reset();return false}
+async function addRacer(f){if(await post('/api/racers?add='+encodeURIComponent(f.n.value))){f.reset();loadRacers()}return false}
 async function loadRacers(){try{R=await (await fetch('/api/racers')).json();renderRacers()}catch(e){}}
 $('rchips').onclick=e=>{const b=e.target.closest('button');if(b)post('/api/racers?cur='+b.dataset.i)};
-$('rlist').onclick=e=>{const b=e.target.closest('button');if(b)twice(b,()=>post('/api/racers?del='+b.dataset.i))};
+$('rlist').onclick=e=>{const b=e.target.closest('button');
+  if(b&&confirm('Smazat závodníka '+R.racers[b.dataset.i]+' i s jeho jízdami?'))post('/api/racers?del='+b.dataset.i).then(loadRacers)};
 $('sortby').onclick=e=>{const b=e.target.closest('button');if(!b)return;sortBy=b.dataset.s;
   document.querySelectorAll('#sortby button').forEach(x=>x.classList.toggle('sel',x==b));renderRacers()};
 const f3=ms=>ms==null?'–':ms<60000?(ms/1000).toFixed(3).replace('.',','):fmt(ms);
@@ -227,14 +241,38 @@ const G=[['Čára',[
  ['maxms','maxms','Max. doba na čáře','Auto projede rychle, člověk pomalu. Co je na čáře déle, se ignoruje. 0 = vypnuto. Zkus 300–500 ms.',0,2000,50,' ms',0]]]];
 const C=G.flatMap(g=>g[1]);
 const fmtV=(c,v)=>(c[8]!==undefined&&+v===c[8])?'vyp.':String(v).replace('.',',')+c[7];
-$('grp').innerHTML=G.map((g,i)=>'<button data-g="'+i+'">'+g[0]+'</button>').join('');
+$('grp').innerHTML=G.map((g,i)=>'<button data-g="'+i+'">'+g[0]+'</button>').join('')+'<button data-g="9">Log</button>';
 $('ctls').innerHTML=G.map((g,i)=>'<div data-gi="'+i+'">'+g[1].map(c=>
   '<div class="ctl"><div class="hd"><span>'+c[2]+'</span><button class="q" data-q="1">?</button><span class="val" id="v_'+c[0]+'"></span></div>'+
   '<div class="hint">'+c[3]+'</div><div class="in"><button data-d="-1" data-id="'+c[0]+'">−</button>'+
   '<input type="range" id="'+c[0]+'" min="'+c[4]+'" max="'+c[5]+'" step="'+c[6]+'"><button data-d="1" data-id="'+c[0]+'">+</button></div></div>').join('')+'</div>').join('');
 function showGrp(i){grp=i;document.querySelectorAll('#grp button').forEach(b=>b.classList.toggle('sel',+b.dataset.g==i));
   document.querySelectorAll('[data-gi]').forEach(d=>d.style.display=+d.dataset.gi==i?'':'none')}
+$('ctls').insertAdjacentHTML('beforeend','<div data-gi="9"><div class="tip">Každý průjezd přes čáru s verdiktem a snímkem z okamžiku, kdy byl objekt na čáře nejvíc (červeně, co se na čáře změnilo). Ťukni na snímek pro zvětšení. U zamítnutých je návod, co upravit, pokud to bylo auto.</div>'+
+  '<div id="log"></div><div class="row"><button onclick="post(\'/api/log\',\'clear=1\')">Vymazat log</button></div></div>');
 $('grp').onclick=e=>{const b=e.target.closest('button');if(b)showGrp(+b.dataset.g)};showGrp(0);
+$('log').onclick=e=>{const t=e.target.closest('.th');if(t)t.parentNode.classList.toggle('big')};
+
+// ---- pass log ----
+let lseq=-1,LOG=[];
+const sec=ms=>String(Math.round(ms/100)/10).replace('.',',')+' s';
+function verdict(e){const p=e.peak+' %',d=e.dur+' ms';
+  switch(e.res){
+  case 0:return['ok','✅ Započítáno','Kdyby to nebylo auto: Max. velikost pod '+p+(e.dur>50?' nebo Max. doba pod '+d:'')+'.'];
+  case 1:return['no','❌ Moc velké: '+p+' > max '+e.maxp+' %','Bylo to auto? Zvyš Max. velikost na '+p+' nebo víc.'];
+  case 2:return['no','❌ Moc dlouho: '+d+' > max '+e.maxms+' ms','Bylo to auto? Zvyš Max. dobu nad '+d+'.'];
+  case 3:return['wk','⚠ Slabé: '+p+' < práh '+e.area+' %','Bylo to auto? Sniž Zakrytí čáry na '+p+' nebo níž, případně Rozdíl jasu, nebo rozšiř čáru.'];
+  case 4:return['wk','⏸ Během pauzy po průjezdu ('+sec(e.cool)+')','Bylo to další kolo? Zkrať Pauzu po průjezdu.'];
+  default:return['no','🔒 Zůstalo stát na čáře přes 5 s','Pozadí se přeučilo. Něco tam leží nebo stojí.'];}}
+async function loadLog(){try{const r=await (await fetch('/api/log')).json(),t=Date.now();
+  LOG=r.ev.map(e=>Object.assign(e,{at:new Date(t-e.ago)}));renderLog(r.img)}catch(e){}}
+function renderLog(img){const w=st.cfg.w,x=st.cfg.lineX-Math.floor(st.cfg.stripW/2);
+  const e0=LOG[0];if(e0){const v=verdict(e0);$('lastev').innerHTML='Poslední: '+v[1]}else $('lastev').textContent='';
+  $('log').innerHTML=LOG.length?LOG.map(e=>{const v=verdict(e);
+    return '<div class="ev '+v[0]+'">'+(img?'<div class="th"><img loading="lazy" src="/api/log.jpg?id='+e.id+'" alt="">'+
+      '<i style="left:'+(x/w*100)+'%;width:'+(Math.max(st.cfg.stripW,2)/w*100)+'%;top:'+e.top+'%;height:'+Math.max(e.bot-e.top,2)+'%"></i></div>':'')+
+      '<div><b>'+v[1]+'</b><small>'+e.at.toLocaleTimeString('cs')+' · zakrytí '+e.peak+' % · na čáře '+e.dur+' ms · výška '+e.top+'–'+e.bot+' % snímku</small>'+
+      '<small class="fix">'+v[2]+'</small></div></div>'}).join(''):'<div class="tip">Zatím nic. Projeď autem přes čáru.</div>'}
 const send=c=>post('/api/config?'+c[1]+'='+Math.round($(c[0]).value*(c[9]||1)));
 const show=c=>{$('v_'+c[0]).textContent=fmtV(c,$(c[0]).value)};
 for(const c of C){const el=$(c[0]);el.oninput=()=>{show(c);editing=Date.now();draw()};el.onchange=()=>send(c)}
@@ -270,7 +308,8 @@ async function poll(){
     if(view=='cal'){$('actv').textContent=s.activity+' % (práh '+s.cfg.area+' %)';
       $('actbar').style.width=s.activity+'%';$('actth').style.left=s.cfg.area+'%';
       $('actbar').style.background=s.activity>=s.cfg.area?'var(--bad)':'var(--ok)';
-      $('info').textContent=s.fps+' fps → přesnost ±'+Math.round(1000/Math.max(s.fps,1))+' ms · odfiltrováno: '+s.rejected;draw()}
+      $('info').textContent=s.fps+' fps → přesnost ±'+Math.round(1000/Math.max(s.fps,1))+' ms · odfiltrováno: '+s.rejected;draw();
+      if(s.lseq!==lseq){lseq=s.lseq;loadLog()}}
   }catch(e){$('status').textContent='Spojení ztraceno…';$('status').className='armed';$('conn').textContent='offline'}
   setTimeout(poll,100)}
 

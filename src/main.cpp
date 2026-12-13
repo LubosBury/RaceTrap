@@ -32,6 +32,20 @@ static Standings standings;       // racers + recorded runs (guarded by lock)
 static bool runRecorded = false;  // current run already stored?
 static uint32_t standingsRev = 0; // bumps on every change, UI/MQTT refresh on it
 
+// ---------- pass log for calibration (guarded by lock) ----------
+// Every episode on the line with its verdict, the thresholds at that moment
+// and the strongest frame of it, so the user sees what fired / why not.
+struct LogEntry {
+  uint32_t id = 0;
+  PassEvent ev;
+  uint8_t area, maxp; uint16_t maxms, cool;
+};
+static const int LOG_N = 16;
+static LogEntry logRing[LOG_N];
+static uint8_t* logImg = nullptr;   // LOG_N frames (PSRAM)
+static uint8_t* peakImg = nullptr;  // strongest frame of the running episode
+static uint32_t logSeq = 0;
+
 static String jsonEsc(const std::string& s) {
   String o;
   for (char c : s) {
@@ -146,6 +160,15 @@ static void detectTask(void*) {
         timer.onCross((int64_t)detector.triggerMs * 1000);  // entry time, not decision time
         crossings++;
       }
+      if (detector.peakFrame && peakImg) memcpy(peakImg, fb->buf, FW * FH);
+      if (detector.eventDone) {
+        LogEntry& e = logRing[++logSeq % LOG_N];
+        e.id = logSeq;
+        e.ev = detector.lastEvent;
+        e.area = detector.cfg.areaPct; e.maxp = detector.cfg.maxPct;
+        e.maxms = detector.cfg.maxMs; e.cool = detector.cfg.cooldownMs;
+        if (logImg && peakImg) memcpy(logImg + (logSeq % LOG_N) * FW * FH, peakImg, FW * FH);
+      }
       if (millis() - lastPreview > 200) {
         memcpy(preview, fb->buf, sizeof(preview));
         lastPreview = millis();
@@ -176,6 +199,7 @@ static void handleState() {
   j += ",\"activity\":";  j += detector.activityPct;
   j += ",\"rejected\":";  j += detector.rejected;
   j += ",\"rev\":";       j += standingsRev;
+  j += ",\"lseq\":";      j += logSeq;
   j += ",\"racer\":\"";  j += standings.current >= 0 ? jsonEsc(standings.racers[standings.current]) : String("");
   j += "\"";
   j += ",\"fps\":";       j += String(fps, 1);
@@ -228,8 +252,11 @@ static void handleConfig() {
   server.send(204);
 }
 
+// One scratch frame for JPEG encoding, shared by the HTTP handlers (they all run
+// in loop(), one at a time). Classic ESP32 DRAM can't afford two.
+static uint8_t copy[FW * FH];
+
 static void handleSnapshot() {
-  static uint8_t copy[FW * FH];
   xSemaphoreTake(lock, portMAX_DELAY);
   memcpy(copy, preview, sizeof(copy));
   xSemaphoreGive(lock);
@@ -240,6 +267,69 @@ static void handleSnapshot() {
     return;
   }
   server.sendHeader("Cache-Control", "no-store");
+  server.send_P(200, "image/jpeg", (const char*)jpg, len);
+  free(jpg);
+}
+
+// GET /api/log -> newest first; POST /api/log?clear=1
+static void handleLog() {
+  if (server.method() == HTTP_POST) {
+    xSemaphoreTake(lock, portMAX_DELAY);
+    for (auto& e : logRing) e.id = 0;
+    logSeq++;  // UI refreshes on seq change
+    xSemaphoreGive(lock);
+    server.send(204);
+    return;
+  }
+  const uint32_t now = esp_timer_get_time() / 1000;
+  String j;
+  j.reserve(2048);
+  xSemaphoreTake(lock, portMAX_DELAY);
+  j += "{\"seq\":"; j += logSeq; j += ",\"img\":"; j += logImg ? 1 : 0; j += ",\"ev\":[";
+  bool first = true;
+  for (int k = 0; k < LOG_N; k++) {
+    const LogEntry& e = logRing[(logSeq - k + LOG_N * 2) % LOG_N];
+    if (!e.id || e.id + LOG_N <= logSeq) continue;
+    if (!first) j += ',';
+    first = false;
+    j += "{\"id\":"; j += e.id;
+    j += ",\"ago\":"; j += now - e.ev.startMs;
+    j += ",\"res\":"; j += (int)e.ev.result;
+    j += ",\"peak\":"; j += e.ev.peakPct;
+    j += ",\"dur\":"; j += e.ev.durMs;
+    j += ",\"top\":"; j += e.ev.topPct;
+    j += ",\"bot\":"; j += e.ev.botPct;
+    j += ",\"area\":"; j += e.area;
+    j += ",\"maxp\":"; j += e.maxp;
+    j += ",\"maxms\":"; j += e.maxms;
+    j += ",\"cool\":"; j += e.cool;
+    j += '}';
+  }
+  j += "]}";
+  xSemaphoreGive(lock);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", j);
+}
+
+// GET /api/log.jpg?id=N -> strongest frame of that pass
+static void handleLogImg() {
+  const uint32_t id = server.arg("id").toInt();
+  bool ok = false;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  const LogEntry& e = logRing[id % LOG_N];
+  if (logImg && id && e.id == id) {
+    memcpy(copy, logImg + (id % LOG_N) * FW * FH, sizeof(copy));
+    ok = true;
+  }
+  xSemaphoreGive(lock);
+  if (!ok) { server.send(404, "text/plain", "gone"); return; }
+  uint8_t* jpg = nullptr;
+  size_t len = 0;
+  if (!fmt2jpg(copy, sizeof(copy), FW, FH, PIXFORMAT_GRAYSCALE, 80, &jpg, &len)) {
+    server.send(500, "text/plain", "jpeg failed");
+    return;
+  }
+  server.sendHeader("Cache-Control", "max-age=3600");  // a given id never changes
   server.send_P(200, "image/jpeg", (const char*)jpg, len);
   free(jpg);
 }
@@ -328,6 +418,10 @@ void setup() {
   Serial.printf("\nRaceTrap on %s rev %d, %d cores, flash %u MB, PSRAM %u KB\n", ESP.getChipModel(),
                 ESP.getChipRevision(), ESP.getChipCores(), (unsigned)(ESP.getFlashChipSize() >> 20), (unsigned)(ESP.getPsramSize() >> 10));
   lock = xSemaphoreCreateMutex();
+  if (psramFound()) {
+    logImg = (uint8_t*)ps_malloc(LOG_N * FW * FH);
+    peakImg = (uint8_t*)ps_malloc(FW * FH);
+  }
   loadConfig();
   loadStandings();
   if (!initCamera()) {
@@ -342,6 +436,8 @@ void setup() {
   server.on("/api/reset", HTTP_POST, handleReset);
   server.on("/api/config", HTTP_POST, handleConfig);
   server.on("/snapshot.jpg", HTTP_GET, handleSnapshot);
+  server.on("/api/log", handleLog);
+  server.on("/api/log.jpg", HTTP_GET, handleLogImg);
   server.on("/api/racers", HTTP_GET, handleRacersGet);
   server.on("/api/racers", HTTP_POST, handleRacersPost);
   server.begin();
