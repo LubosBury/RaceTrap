@@ -55,6 +55,15 @@ tr.best td{color:var(--ok);font-weight:700}
 .in button{width:44px;min-height:44px;padding:0;font-size:24px;flex:none}
 input[type=range]{flex:1;height:44px;margin:0;accent-color:var(--acc)}
 .tip{color:var(--mut);font-size:14px;line-height:1.4;margin:4px 0 8px}
+.ev{display:flex;gap:10px;background:var(--card);border-radius:10px;padding:8px;margin-bottom:8px;border-left:4px solid var(--mut)}
+.ev.ok{border-color:var(--ok)}.ev.no{border-color:var(--bad)}.ev.wk{border-color:#fc3}
+.th{position:relative;flex:none;width:96px;aspect-ratio:4/3;background:#000;border-radius:6px;overflow:hidden;cursor:zoom-in}
+.ev.big{flex-direction:column}.ev.big .th{width:100%;cursor:zoom-out}
+.th img{width:100%;height:100%;display:block;image-rendering:pixelated}
+.th i{position:absolute;border:2px solid #f33;box-sizing:border-box}
+.ev b{display:block;font-size:15px}.ev small{display:block;color:var(--mut);font-size:13px;line-height:1.35;margin-top:2px}
+.ev .fix{color:#ddd}
+#lastev{font-size:14px;margin-top:6px;min-height:1.3em}
 @media (min-width:820px){
  .cal{grid-template-columns:1.15fr 1fr;align-items:start}
  .pv{top:8px}
@@ -126,6 +135,7 @@ nav button.sel{color:var(--acc)}
     <div class="actrow"><b>Aktivita na čáře</b><span id="actv"></span></div>
     <div id="act"><div id="actbar"></div><div id="actth"></div></div>
     <div id="info"></div>
+    <div id="lastev"></div>
   </div>
   <div>
     <p class="tip">Ťukni do náhledu, kam má vést čára. Při průjezdu auta musí aktivita přeskočit červenou značku, v klidu má být u nuly. U každého nastavení najdeš vysvětlení pod <b>?</b>.</p>
@@ -227,14 +237,38 @@ const G=[['Čára',[
  ['maxms','maxms','Max. doba na čáře','Auto projede rychle, člověk pomalu. Co je na čáře déle, se ignoruje. 0 = vypnuto. Zkus 300–500 ms.',0,2000,50,' ms',0]]]];
 const C=G.flatMap(g=>g[1]);
 const fmtV=(c,v)=>(c[8]!==undefined&&+v===c[8])?'vyp.':String(v).replace('.',',')+c[7];
-$('grp').innerHTML=G.map((g,i)=>'<button data-g="'+i+'">'+g[0]+'</button>').join('');
+$('grp').innerHTML=G.map((g,i)=>'<button data-g="'+i+'">'+g[0]+'</button>').join('')+'<button data-g="9">Log</button>';
 $('ctls').innerHTML=G.map((g,i)=>'<div data-gi="'+i+'">'+g[1].map(c=>
   '<div class="ctl"><div class="hd"><span>'+c[2]+'</span><button class="q" data-q="1">?</button><span class="val" id="v_'+c[0]+'"></span></div>'+
   '<div class="hint">'+c[3]+'</div><div class="in"><button data-d="-1" data-id="'+c[0]+'">−</button>'+
   '<input type="range" id="'+c[0]+'" min="'+c[4]+'" max="'+c[5]+'" step="'+c[6]+'"><button data-d="1" data-id="'+c[0]+'">+</button></div></div>').join('')+'</div>').join('');
 function showGrp(i){grp=i;document.querySelectorAll('#grp button').forEach(b=>b.classList.toggle('sel',+b.dataset.g==i));
   document.querySelectorAll('[data-gi]').forEach(d=>d.style.display=+d.dataset.gi==i?'':'none')}
+$('ctls').insertAdjacentHTML('beforeend','<div data-gi="9"><div class="tip">Každý průjezd přes čáru s verdiktem a snímkem z okamžiku, kdy byl objekt na čáře nejvíc (červeně, co se na čáře změnilo). Ťukni na snímek pro zvětšení. U zamítnutých je návod, co upravit, pokud to bylo auto.</div>'+
+  '<div id="log"></div><div class="row"><button onclick="post(\'/api/log\',\'clear=1\')">Vymazat log</button></div></div>');
 $('grp').onclick=e=>{const b=e.target.closest('button');if(b)showGrp(+b.dataset.g)};showGrp(0);
+$('log').onclick=e=>{const t=e.target.closest('.th');if(t)t.parentNode.classList.toggle('big')};
+
+// ---- pass log ----
+let lseq=-1,LOG=[];
+const sec=ms=>String(Math.round(ms/100)/10).replace('.',',')+' s';
+function verdict(e){const p=e.peak+' %',d=e.dur+' ms';
+  switch(e.res){
+  case 0:return['ok','✅ Započítáno','Kdyby to nebylo auto: Max. velikost pod '+p+(e.dur>50?' nebo Max. doba pod '+d:'')+'.'];
+  case 1:return['no','❌ Moc velké: '+p+' > max '+e.maxp+' %','Bylo to auto? Zvyš Max. velikost na '+p+' nebo víc.'];
+  case 2:return['no','❌ Moc dlouho: '+d+' > max '+e.maxms+' ms','Bylo to auto? Zvyš Max. dobu nad '+d+'.'];
+  case 3:return['wk','⚠ Slabé: '+p+' < práh '+e.area+' %','Bylo to auto? Sniž Zakrytí čáry na '+p+' nebo níž, případně Rozdíl jasu, nebo rozšiř čáru.'];
+  case 4:return['wk','⏸ Během pauzy po průjezdu ('+sec(e.cool)+')','Bylo to další kolo? Zkrať Pauzu po průjezdu.'];
+  default:return['no','🔒 Zůstalo stát na čáře přes 5 s','Pozadí se přeučilo. Něco tam leží nebo stojí.'];}}
+async function loadLog(){try{const r=await (await fetch('/api/log')).json(),t=Date.now();
+  LOG=r.ev.map(e=>Object.assign(e,{at:new Date(t-e.ago)}));renderLog(r.img)}catch(e){}}
+function renderLog(img){const w=st.cfg.w,x=st.cfg.lineX-Math.floor(st.cfg.stripW/2);
+  const e0=LOG[0];if(e0){const v=verdict(e0);$('lastev').innerHTML='Poslední: '+v[1]}else $('lastev').textContent='';
+  $('log').innerHTML=LOG.length?LOG.map(e=>{const v=verdict(e);
+    return '<div class="ev '+v[0]+'">'+(img?'<div class="th"><img loading="lazy" src="/api/log.jpg?id='+e.id+'" alt="">'+
+      '<i style="left:'+(x/w*100)+'%;width:'+(Math.max(st.cfg.stripW,2)/w*100)+'%;top:'+e.top+'%;height:'+Math.max(e.bot-e.top,2)+'%"></i></div>':'')+
+      '<div><b>'+v[1]+'</b><small>'+e.at.toLocaleTimeString('cs')+' · zakrytí '+e.peak+' % · na čáře '+e.dur+' ms · výška '+e.top+'–'+e.bot+' % snímku</small>'+
+      '<small class="fix">'+v[2]+'</small></div></div>'}).join(''):'<div class="tip">Zatím nic. Projeď autem přes čáru.</div>'}
 const send=c=>post('/api/config?'+c[1]+'='+Math.round($(c[0]).value*(c[9]||1)));
 const show=c=>{$('v_'+c[0]).textContent=fmtV(c,$(c[0]).value)};
 for(const c of C){const el=$(c[0]);el.oninput=()=>{show(c);editing=Date.now();draw()};el.onchange=()=>send(c)}
@@ -270,7 +304,8 @@ async function poll(){
     if(view=='cal'){$('actv').textContent=s.activity+' % (práh '+s.cfg.area+' %)';
       $('actbar').style.width=s.activity+'%';$('actth').style.left=s.cfg.area+'%';
       $('actbar').style.background=s.activity>=s.cfg.area?'var(--bad)':'var(--ok)';
-      $('info').textContent=s.fps+' fps → přesnost ±'+Math.round(1000/Math.max(s.fps,1))+' ms · odfiltrováno: '+s.rejected;draw()}
+      $('info').textContent=s.fps+' fps → přesnost ±'+Math.round(1000/Math.max(s.fps,1))+' ms · odfiltrováno: '+s.rejected;draw();
+      if(s.lseq!==lseq){lseq=s.lseq;loadLog()}}
   }catch(e){$('status').textContent='Spojení ztraceno…';$('status').className='armed';$('conn').textContent='offline'}
   setTimeout(poll,100)}
 
