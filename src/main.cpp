@@ -252,8 +252,11 @@ static void handleConfig() {
   server.send(204);
 }
 
+// One scratch frame for JPEG encoding, shared by the HTTP handlers (they all run
+// in loop(), one at a time). Classic ESP32 DRAM can't afford two.
+static uint8_t copy[FW * FH];
+
 static void handleSnapshot() {
-  static uint8_t copy[FW * FH];
   xSemaphoreTake(lock, portMAX_DELAY);
   memcpy(copy, preview, sizeof(copy));
   xSemaphoreGive(lock);
@@ -310,7 +313,6 @@ static void handleLog() {
 
 // GET /api/log.jpg?id=N -> strongest frame of that pass
 static void handleLogImg() {
-  static uint8_t copy[FW * FH];
   const uint32_t id = server.arg("id").toInt();
   bool ok = false;
   xSemaphoreTake(lock, portMAX_DELAY);
